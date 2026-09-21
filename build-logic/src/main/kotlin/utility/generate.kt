@@ -30,6 +30,8 @@ import com.palantir.javapoet.ParameterizedTypeName
 import com.palantir.javapoet.TypeSpec
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.support.uppercaseFirstChar
+import java.io.File
+import java.nio.file.Path
 import java.util.ArrayList
 import javax.lang.model.element.Modifier
 
@@ -40,41 +42,39 @@ fun Project.generateJava(
     extendPath: ClassName,
     pathIcon: ClassName,
     packageName: String,
-    scaleStrokeWidth: Boolean
+    scaleStrokeWidth: Boolean,
+    jfx: Boolean
 ) {
-    val icons =
-        project.rootProject.layout.buildDirectory.get().asFile.toPath()
-            .resolve("icons")
-            .resolve("node_modules")
-            .resolve("@sicons")
-
-
-    icons.toFile().listFiles().forEach { dir ->
-        val sourceDir = project.projectDir.resolve("build/generated/${dir.name}/java")
+    iconSourceRoots().forEach { root ->
+      // `@sicons` packages are flat (<root>/<lib>); the IntelliJ gallery is grouped
+      // by the first letter of the set name (<root>/<group>/<lib>). Every group of a
+      // library generates into the same source set, so the package stays
+      // `icons.<lib>` and consumers see one library.
+      val libraries = LinkedHashMap<String, MutableList<File>>()
+      root.dir.toFile().listFiles()?.forEach { entry ->
+          if (root.filterSizeVariants) {
+              libraries.getOrPut(entry.name) { ArrayList() }.add(entry)
+          } else {
+              entry.listFiles().orEmpty().filter { it.isDirectory }.forEach { library ->
+                  libraries.getOrPut(library.name) { ArrayList() }.add(library)
+              }
+          }
+      }
+      libraries.forEach { (library, dirs) ->
+        val sourceDir = project.projectDir.resolve("build/generated/$library/java")
         if (sourceDir.exists()) {
             sourceDir.deleteRecursively()
         }
-        dir.listFiles()?.filter { file ->
-            file.extension == "svg" && !listOf(
-                "12",
-                "16",
-                "20",
-                "28",
-                "32",
-                "48"
-            ).any { size -> file.nameWithoutExtension.contains(size) }
+        dirs.forEach { dir -> dir.listFiles()?.filter { file ->
+            file.extension == "svg" && (!root.filterSizeVariants || SIZE_SUFFIXES.none { size ->
+                file.nameWithoutExtension.contains(size)
+            })
         }?.forEach { svg ->
 
             val content = svg.readText()
-            val viewBox = extractSvgViewBoxAttributes(content).firstOrNull()?.split(" ")
-            val scale = viewBox?.let { parts ->
-                val width = parts[2].toDouble()
-                if (width > 24) 24.0 / width else 1.0
-            } ?: 1.0
-            val translateY = viewBox?.let { parts ->
-                val height = parts[3].toDouble()
-                (24.0 - height * scale) / 2.0
-            } ?: 0.0
+            val (viewBoxWidth, viewBoxHeight) = parseViewBox(extractSvgViewBoxAttributes(content).firstOrNull())
+            val scale = if (viewBoxWidth > 24) 24.0 / viewBoxWidth else 1.0
+            val translateY = (24.0 - viewBoxHeight * scale) / 2.0
             val shapes = svg(content)
 
             val listType = ParameterizedTypeName.get(ClassName.get(List::class.java), extendPath)
@@ -92,6 +92,7 @@ fun Project.generateJava(
 
             val arrayListType = ParameterizedTypeName.get(ClassName.get(ArrayList::class.java), extendPath)
             val block = CodeBlock.builder()
+            val commandHelpers = ArrayList<MethodSpec>()
             block.addStatement($$"$T paths = new $T()", listType, arrayListType)
             shapes.forEachIndexed { index, shape ->
                 block.addStatement($$"$T path$L = new $T()", extendPath, index, extendPath)
@@ -101,8 +102,22 @@ fun Project.generateJava(
                 if (shape.fill && shape.fillOpacity < 1.0) {
                     block.addStatement($$"path$L.setFillOpacity($L)", index, shape.fillOpacity)
                 }
-                shape.commands.forEach {
-                    block.addStatement("path${index}.${it}")
+                shape.fillColor?.let {
+                    block.addStatement($$"path$L.setFillColor($L)", index, colorLiteral(it, jfx))
+                }
+                shape.strokeColor?.let {
+                    block.addStatement($$"path$L.setStrokeColor($L)", index, colorLiteral(it, jfx))
+                }
+                // The JVM rejects a method with more than 64KB of bytecode, and a
+                // single complex icon (thousands of path commands) exceeds it, so
+                // the commands of every shape are split into small static helpers.
+                shape.commands.chunked(COMMANDS_PER_METHOD).forEachIndexed { chunk, commands ->
+                    val helper = MethodSpec.methodBuilder("path${index}Commands$chunk")
+                        .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                        .addParameter(extendPath, "path")
+                    commands.forEach { helper.addStatement("path.${it}") }
+                    commandHelpers.add(helper.build())
+                    block.addStatement($$"path$LCommands$L(path$L)", index, chunk, index)
                 }
                 if (!shape.fill) {
                     block.addStatement("path${index}.setFillEnabled(false)")
@@ -125,24 +140,61 @@ fun Project.generateJava(
 
             pathsMethod.addCode(block.build())
 
-            val svgName = svg.nameWithoutExtension.replace("24", "")
-            val type = TypeSpec.classBuilder(svgName)
+            val svgName = stripDefaultSizeSuffix(svg.nameWithoutExtension)
+            val typeBuilder = TypeSpec.classBuilder(svgName)
                 .addModifiers(Modifier.PUBLIC)
                 .superclass(pathIcon)
                 .addMethod(pathMethod.build())
                 .addMethod(pathsMethod.build())
-                .build()
+            commandHelpers.forEach { typeBuilder.addMethod(it) }
+            val type = typeBuilder.build()
 
-            val file = javaBuilder("${packageName}.${dir.name}", type).build()
+            val file = javaBuilder("${packageName}.$library", type).build()
             file.writeTo(sourceDir)
-        }
+        } }
 
         // No collection/factory classes are generated: each icon is its own
         // standalone class (cn.enaium.xicons.swing.icons.<lib>.<Name>), so
         // unused icons can be pruned by the linker/shrinker. Callers that
         // need to enumerate icons scan the classpath at runtime.
+      }
     }
 }
+
+private val SIZE_SUFFIXES = listOf("12", "16", "20", "28", "32", "48")
+
+/**
+ * Icon library roots. Each entry pairs a directory holding one subdirectory
+ * per icon library with whether that library's file names use the `@sicons`
+ * size suffixes that must be filtered out.
+ */
+internal data class IconSourceRoot(val dir: Path, val filterSizeVariants: Boolean)
+
+/** All icon library roots that exist: `@sicons` packages and the downloaded IntelliJ set. */
+internal fun Project.iconSourceRoots(): List<IconSourceRoot> {
+    val build = rootProject.layout.buildDirectory.get().asFile.toPath()
+    return listOfNotNull(
+        build.resolve("icons/node_modules/@sicons")
+            .takeIf { it.toFile().isDirectory }
+            ?.let { IconSourceRoot(it, true) },
+        build.resolve("intellij-icons")
+            .takeIf { it.toFile().isDirectory }
+            ?.let { IconSourceRoot(it, false) },
+    )
+}
+
+/** Source literal for an explicit ARGB color in the target UI toolkit. */
+internal fun colorLiteral(argb: Int, jfx: Boolean): String {
+    val rgb = argb and 0xFFFFFF
+    return if (jfx) {
+        "javafx.scene.paint.Color.web(\"#%06X\")".format(rgb)
+    } else {
+        "new java.awt.Color(0x%06X)".format(rgb)
+    }
+}
+
+/** Path commands per generated helper method (JVM methods are capped at 64KB of bytecode). */
+internal const val COMMANDS_PER_METHOD = 250
 
 enum class IconsType(val text: String) {
     DEFAULT("Default"),
@@ -152,4 +204,5 @@ enum class IconsType(val text: String) {
     ROUND("Round"),
     SHARP("Sharp"),
     TWOTONE("Twotone")
+
 }

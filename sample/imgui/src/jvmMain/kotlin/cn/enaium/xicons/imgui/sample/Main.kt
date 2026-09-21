@@ -13,21 +13,29 @@ import java.util.jar.JarFile
  */
 internal fun scanIconSets(): List<Pair<String, List<Pair<String, Icon>>>> {
     val styleSuffixes = listOf("Filled", "Outlined", "Twotone", "Default", "Regular", "Sharp", "Round")
-    val libs = listOf("antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler")
+    val libs = listOf("antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler", "intellij")
     val classNames = scanClassNames("cn/enaium/xicons/imgui/icons")
     val sets = mutableListOf<Pair<String, List<Pair<String, Icon>>>>()
 
     for (lib in libs) {
         val prefix = "cn.enaium.xicons.imgui.icons.$lib."
         val libClasses = classNames.filter { it.startsWith(prefix) && !it.contains('$') }
+        // Style suffixes only exist in libraries that ship them (antd, fluent,
+        // material, ...). The IntelliJ gallery has no such variants, so it stays
+        // a single set with its own icon names.
+        val splitByStyle = lib != "intellij"
         val byStyle = LinkedHashMap<String, MutableList<Pair<String, Icon>>>()
         for (name in libClasses) {
             // Kotlin top-level properties live in `<Name>Kt` classes with a
             // `<Name>` field; strip the Kt suffix for the display name.
             val simple = name.substringAfterLast('.')
             val baseName = simple.removeSuffix("Kt")
-            val style = styleSuffixes.firstOrNull { baseName.endsWith(it) } ?: "Default"
-            val displayName = baseName.removeSuffix(style)
+            val style = if (splitByStyle) {
+                styleSuffixes.firstOrNull { baseName.endsWith(it) } ?: "Default"
+            } else {
+                ""
+            }
+            val displayName = if (splitByStyle) baseName.removeSuffix(style) else baseName
             try {
                 val iconClass = Class.forName(name)
                 val iconField = iconClass.declaredFields.firstOrNull { it.type == Icon::class.java }
@@ -40,7 +48,8 @@ internal fun scanIconSets(): List<Pair<String, List<Pair<String, Icon>>>> {
             }
         }
         byStyle.forEach { (style, icons) ->
-            sets.add("${lib.replaceFirstChar { it.uppercase() }} $style" to icons)
+            val title = lib.replaceFirstChar { it.uppercase() } + if (style.isEmpty()) "" else " $style"
+            sets.add(title to icons)
         }
     }
     return sets
@@ -96,5 +105,6 @@ public fun main(args: Array<String>) {
     println("xicons imgui sample (frames=$frames)")
     val iconSets = scanIconSets()
     println("scanned ${iconSets.sumOf { it.second.size }} icons in ${iconSets.size} sets")
+    iconSets.forEach { (title, icons) -> println("  $title: ${icons.size}") }
     runSample(frames, iconSets)
 }

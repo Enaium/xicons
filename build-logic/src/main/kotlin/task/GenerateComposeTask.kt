@@ -25,66 +25,119 @@ package task
 import com.squareup.kotlinpoet.*
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectories
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.support.uppercaseFirstChar
 import utility.IconsType
+import utility.COMMANDS_PER_METHOD
 import utility.extractSvgViewBoxAttributes
 import utility.kotlinBuilder
+import utility.parseViewBox
+import utility.stripDefaultSizeSuffix
 import utility.svg
 import java.io.File
+
+private val SIZE_VARIANTS = listOf("12", "16", "20", "28", "32", "48")
 
 /**
  * @author Enaium
  */
-open class GenerateComposeTask : DefaultTask() {
+abstract class GenerateComposeTask : DefaultTask() {
+
+    /** Icon sources (SVG files), populated by `syncXIcons`. */
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconsDir: DirectoryProperty
+
+    /** Downloaded IntelliJ icon sources (optional). */
+    @get:InputDirectory
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val intellijDir: DirectoryProperty
+
+    /** Generated sources roots of the compose subprojects. */
+    @get:OutputDirectories
+    abstract val outputDirs: ConfigurableFileCollection
+
     @TaskAction
     fun execute() {
-        val icons = project.rootProject.layout.buildDirectory.get().asFile.toPath()
-            .resolve("icons")
-            .resolve("node_modules")
-            .resolve("@sicons")
-
-        icons.toFile().listFiles().forEach { dir ->
-            val iconNames = mutableListOf<String>()
-            val sourceDir = project.projectDir.resolve("xicons-compose-${dir.name}/build/generated/commonMain/kotlin")
-            if (sourceDir.exists()) {
-                sourceDir.deleteRecursively()
+        // Pair each root with whether its file names use `@sicons`-style size
+        // suffixes that must be filtered out (IntelliJ names may contain digits).
+        val roots = listOfNotNull(
+            iconsDir.orNull?.asFile?.takeIf { it.isDirectory }?.let { it to true },
+            intellijDir.orNull?.asFile?.takeIf { it.isDirectory }?.let { it to false },
+        )
+        roots.forEach { (root, filterSizes) ->
+          root.listFiles()?.forEach { entry ->
+            // `@sicons` packages are flat (<root>/<lib>); the IntelliJ gallery is
+            // grouped by the first letter of the set name (<root>/<group>/<lib>),
+            // and every group is generated into its own module so that no single
+            // module has to compile the whole gallery. The package keeps the
+            // library name, so consumers see one `icons.intellij` package.
+            val libraries = if (filterSizes) {
+                listOf(entry.name to entry)
+            } else {
+                entry.listFiles().orEmpty().filter { it.isDirectory }.map { it.name to it }
             }
 
-            val generatedTypes = mutableSetOf<IconsType>()
-            val iconsByType = mutableMapOf<IconsType, MutableList<Pair<String, String>>>()
+            libraries.forEach { (library, dir) ->
+                val moduleSuffix = if (filterSizes) library else "$library-${entry.name}"
+                // Group names contain dashes (`intellij-n-1-50`), which are not valid
+                // in an identifier, so each part is capitalised and joined. The name
+                // is unique per module, so the same package can hold every group.
+                val collectionName = moduleSuffix.split('-').joinToString("") { it.uppercaseFirstChar() } + "Icons"
+                val iconNames = mutableListOf<String>()
+                val sourceDir = project.projectDir.resolve("xicons-compose-$moduleSuffix/build/generated/commonMain/kotlin")
+                if (sourceDir.exists()) {
+                    sourceDir.deleteRecursively()
+                }
 
-            dir.listFiles()?.filter { file ->
-                file.extension == "svg" && !listOf(
-                    "12",
-                    "16",
-                    "20",
-                    "28",
-                    "32",
-                    "48"
-                ).any { size -> file.nameWithoutExtension.contains(size) }
-            }?.forEach { svg ->
-                val svgName = svg.nameWithoutExtension.replace("24", "")
-                iconNames.add(svgName)
+                val generatedTypes = mutableSetOf<IconsType>()
+                val iconsByType = mutableMapOf<IconsType, MutableList<Pair<String, String>>>()
 
-                val type = IconsType.entries.find { svgName.endsWith(it.text) } ?: IconsType.DEFAULT
-                generatedTypes.add(type)
+                dir.listFiles()?.filter { file ->
+                    file.extension == "svg" && (!filterSizes || SIZE_VARIANTS.none { size ->
+                        file.nameWithoutExtension.contains(size)
+                    })
+                }?.forEach { svg ->
+                    val svgName = stripDefaultSizeSuffix(svg.nameWithoutExtension)
+                    iconNames.add(svgName)
 
-                val propertyName = svgName.removeSuffix(type.text)
-                iconsByType.getOrPut(type) { mutableListOf() }.add(propertyName to propertyName)
+                    val type = IconsType.entries.find { svgName.endsWith(it.text) } ?: IconsType.DEFAULT
+                    generatedTypes.add(type)
 
-                generateIconFile(dir, svg, svgName, sourceDir)
+                    val propertyName = svgName.removeSuffix(type.text)
+                    iconsByType.getOrPut(type) { mutableListOf() }.add(propertyName to propertyName)
+
+                    generateIconFile(library, collectionName.removeSuffix("Icons"), svg, svgName, sourceDir)
+                }
+
+                // The collection object lives in `icons` (one level above the icon
+                // package), so its name has to be unique per module: groups of the
+                // same library share the `intellij` package but get their own name.
+                generateIconsCollection(collectionName, library, sourceDir, generatedTypes, iconsByType)
             }
-
-            generateIconsCollection(dir.name, sourceDir, generatedTypes, iconsByType)
+          }
         }
     }
 
-    private fun generateIconFile(dir: File, svg: File, svgName: String, sourceDir: File) {
+    private fun generateIconFile(
+        library: String,
+        collection: String,
+        svg: File,
+        svgName: String,
+        sourceDir: File,
+    ) {
         val content = svg.readText()
         val viewBox = extractSvgViewBoxAttributes(content).firstOrNull() ?: "0 0 24 24"
 
-        val iconBuilder = kotlinBuilder("cn.enaium.xicons.compose.icons.${dir.name}", svgName)
+        val iconBuilder = kotlinBuilder("cn.enaium.xicons.compose.icons.$library", svgName)
             .indent("    ")
             .addImport("androidx.compose.ui.graphics", "SolidColor")
             .addImport("androidx.compose.ui.graphics.vector", "ImageVector", "group", "path")
@@ -97,11 +150,12 @@ open class GenerateComposeTask : DefaultTask() {
         val svg = svgName.removeSuffix(type.text)
 
         val imageVector = ClassName("androidx.compose.ui.graphics.vector", "ImageVector")
+        val helpers = ArrayList<FunSpec>()
         iconBuilder.addProperty(
             PropertySpec.builder(svg, imageVector)
                 .receiver(
                     ClassName.bestGuess(
-                        "cn.enaium.xicons.compose.icons.${dir.name.uppercaseFirstChar()}Icons."
+                        "cn.enaium.xicons.compose.icons.${collection}Icons."
                                 + type.text
                     )
                 )
@@ -109,7 +163,7 @@ open class GenerateComposeTask : DefaultTask() {
                 .getter(
                     FunSpec
                         .getterBuilder()
-                        .addCode(buildImageVectorInitializer(svg, content, viewBox))
+                        .addCode(buildImageVectorInitializer(svg, content, viewBox, helpers))
                         .build()
                 )
                 .build()
@@ -122,14 +176,20 @@ open class GenerateComposeTask : DefaultTask() {
                 .build()
         )
 
+        helpers.forEach { iconBuilder.addFunction(it) }
+
         val file = iconBuilder.build()
         file.writeTo(sourceDir)
     }
 
-    private fun buildImageVectorInitializer(svgName: String, content: String, viewBox: String): CodeBlock {
-        val viewBoxParts = viewBox.split(" ")
-        val width = viewBoxParts[2].toDouble()
-        val height = viewBoxParts[3].toDouble()
+    private fun buildImageVectorInitializer(
+        svgName: String,
+        content: String,
+        viewBox: String,
+        helpers: MutableList<FunSpec>,
+    ): CodeBlock {
+        val builderType = ClassName("androidx.compose.ui.graphics.vector", "ImageVector", "Builder")
+        val (width, height) = parseViewBox(viewBox)
 
         val needsScaling = width > 24
         val scale = if (needsScaling) 24.0 / width else 1.0
@@ -157,36 +217,54 @@ open class GenerateComposeTask : DefaultTask() {
             builder.indent()
         }
 
-        svg(content, true).forEach { shape ->
+        // Explicit SVG colors win; monochrome icons keep black (tintable).
+        fun colorExpression(argb: Int?, opacity: Float): String {
+            val base = if (argb != null) {
+                "androidx.compose.ui.graphics.Color(0x%08XL)".format(0xFFFFFFFFL and argb.toLong())
+            } else {
+                "androidx.compose.ui.graphics.Color.Black"
+            }
+            return if (opacity < 1f) "SolidColor($base.copy(alpha = ${opacity}f))" else "SolidColor($base)"
+        }
+        svg(content, true).forEachIndexed { index, shape ->
             val params = mutableListOf<String>()
-            val fillColor = if (shape.fill) {
-                if (shape.fillOpacity < 1f) {
-                    "SolidColor(androidx.compose.ui.graphics.Color.Black.copy(alpha = ${shape.fillOpacity}f))"
-                } else {
-                    "SolidColor(androidx.compose.ui.graphics.Color.Black)"
-                }
-            } else "null"
+            val fillColor = if (shape.fill) colorExpression(shape.fillColor, shape.fillOpacity.toFloat()) else "null"
             params.add("fill = $fillColor")
-            params.add("stroke = " + if (shape.stroke) "SolidColor(androidx.compose.ui.graphics.Color.Black)" else "null")
+            params.add("stroke = " + if (shape.stroke) colorExpression(shape.strokeColor, 1f) else "null")
             params.add("strokeLineWidth = ${shape.strokeWidth}f")
             params.add("strokeLineCap = StrokeCap.${(shape.strokeLineCap ?: "butt").replaceFirstChar { it.uppercase() }}")
             params.add("strokeLineJoin = StrokeJoin.${(shape.strokeLineJoin ?: "miter").replaceFirstChar { it.uppercase() }}")
             params.add("pathFillType = " + if (shape.evenOdd) "PathFillType.EvenOdd" else "PathFillType.NonZero")
 
-            builder.add("path(\n")
-            builder.indent()
-            params.forEachIndexed { index, param ->
-                builder.add("%L", param)
-                if (index < params.size - 1) builder.add(",\n") else builder.add("\n")
+            // A getter with thousands of path commands exceeds the JVM's 64KB
+            // method limit, so every shape is emitted as small private helpers
+            // that the getter calls.
+            shape.commands.chunked(COMMANDS_PER_METHOD).forEachIndexed { chunk, commands ->
+                val helper = FunSpec.builder("${svgName}Shape${index}Part$chunk")
+                    .addModifiers(KModifier.PRIVATE)
+                    .addParameter("scope", builderType)
+                    .addCode(
+                        CodeBlock.builder()
+                            .add("scope.path(\n")
+                            .indent()
+                            .also { block ->
+                                params.forEachIndexed { i, param ->
+                                    block.add("%L", param)
+                                    if (i < params.size - 1) block.add(",\n") else block.add("\n")
+                                }
+                            }
+                            .unindent()
+                            .add(") {\n")
+                            .indent()
+                            .also { block -> commands.forEach { block.addStatement(it) } }
+                            .unindent()
+                            .add("}\n")
+                            .build()
+                    )
+                    .build()
+                helpers.add(helper)
+                builder.addStatement("${svgName}Shape${index}Part$chunk(this)")
             }
-            builder.unindent()
-            builder.add(") {\n")
-            builder.indent()
-            shape.commands.forEach { command ->
-                builder.addStatement(command)
-            }
-            builder.unindent()
-            builder.add("}\n")
         }
 
         if (needsScaling) {
@@ -203,15 +281,16 @@ open class GenerateComposeTask : DefaultTask() {
 
 
     private fun generateIconsCollection(
-        dirName: String,
+        collectionName: String,
+        library: String,
         packageDir: File,
         generatedTypes: Set<IconsType>,
         iconsByType: Map<IconsType, List<Pair<String, String>>>
     ) {
-        val collectionBuilder = kotlinBuilder("cn.enaium.xicons.compose.icons", "${dirName.uppercaseFirstChar()}Icons")
+        val collectionBuilder = kotlinBuilder("cn.enaium.xicons.compose.icons", collectionName)
             .addImport("androidx.compose.ui.graphics.vector", "ImageVector")
 
-        val mainObject = TypeSpec.objectBuilder("${dirName.uppercaseFirstChar()}Icons")
+        val mainObject = TypeSpec.objectBuilder(collectionName)
             .addModifiers(KModifier.PUBLIC)
 
         // Style grouping objects (Filled/Outlined/...) are kept purely as
@@ -222,7 +301,7 @@ open class GenerateComposeTask : DefaultTask() {
             val subObject = TypeSpec.objectBuilder(type.text)
                 .addModifiers(KModifier.PUBLIC)
             icons.forEach { (name, _) ->
-                collectionBuilder.addImport("cn.enaium.xicons.compose.icons.$dirName", name)
+                collectionBuilder.addImport("cn.enaium.xicons.compose.icons.$library", name)
             }
             mainObject.addType(subObject.build())
         }

@@ -24,6 +24,7 @@ package cn.enaium.xicons.imgui
 
 import cn.enaium.imgui.ImDrawList
 import kotlin.math.abs
+import kotlin.math.sqrt
 import cn.enaium.imgui.ImVec2
 
 /**
@@ -38,20 +39,30 @@ internal data class PathPoint(val x: Float, val y: Float)
  * @author Enaium
  */
 public class IconMesh internal constructor(data: IconData) {
-    /** Fill vertices: x0,y0, x1,y1, ... in viewBox space (deduplicated). */
-    public val vertices: FloatArray
-
-    /** Fill triangle indices into [vertices]. */
-    internal val indices: IntArray
-
     /**
-     * Low-opacity tint layers (e.g. antd/material twotone backgrounds):
-     * each entry is a (vertices, indices, alpha) batch drawn beneath the
-     * main color batch.
+     * Fill batches in painter's order: consecutive shapes that share a color
+     * and opacity are merged. [FillBatch.color] is packed ARGB, or 0 when the
+     * shape has no explicit color (monochrome icons) in which case the color
+     * passed to [draw] is used.
      */
-    internal val tintGroups: List<TintGroup>
+    internal val fillBatches: List<FillBatch>
 
-    internal class TintGroup(val vertices: FloatArray, val indices: IntArray, val alpha: Float)
+    internal class FillBatch(
+        val vertices: FloatArray,
+        val indices: IntArray,
+        val color: Int,
+        val opacity: Float,
+        /**
+         * Boundary contours of the mesh (flat x0,y0,x1,y1,...), feathered with
+         * an anti-aliased polyline in [draw]: the triangles carry no
+         * anti-aliasing of their own, and per-triangle feathering would show
+         * seams along the interior edges.
+         */
+        val outlines: List<Contour>,
+    )
+
+    /** A boundary contour of a fill mesh, [closed] when it returned to its first point. */
+    internal class Contour(val points: FloatArray, val closed: Boolean)
 
     /** Normalized bounds (0..1 relative to the viewBox). */
     public val bounds: FloatArray
@@ -65,13 +76,23 @@ public class IconMesh internal constructor(data: IconData) {
     /** Raw (viewBox-space) extent of the icon, used to scale in [draw]. */
     private val pathSize: Float
 
+    /** Raw (viewBox-space) bounds of the icon's content. */
+    private val minContentX: Float
+    private val minContentY: Float
+    private val maxContentX: Float
+    private val maxContentY: Float
+
     /** Longest viewBox side, used to scale stroke widths (SVG widths are viewBox-relative). */
     private val viewBoxSize: Float
 
-    internal class Stroke(val points: FloatArray, val width: Float)
+    internal class Stroke(
+        val points: FloatArray,
+        val width: Float,
+        val color: Int,
+        val opacity: Float,
+    )
 
     init {
-        val tris = ArrayList<Float>(64)
         val strokeList = ArrayList<Stroke>(4)
         val concavePolys = ArrayList<FloatArray>(2)
         var minX = Float.MAX_VALUE
@@ -88,7 +109,27 @@ public class IconMesh internal constructor(data: IconData) {
             }
         }
 
-        val tintGroupList = ArrayList<TintGroup>(2)
+        val batchList = ArrayList<FillBatch>(4)
+        val pendingTris = ArrayList<Float>(64)
+        var pendingColor = 0
+        var pendingOpacity = 1f
+
+        fun flushBatch() {
+            if (pendingTris.isEmpty()) return
+            val (bv, bi) = buildMesh(pendingTris)
+            batchList.add(FillBatch(bv, bi, pendingColor, pendingOpacity, boundaryLoops(bv, bi, edgeCounts(bi))))
+            pendingTris.clear()
+        }
+
+        fun addFill(shapeTris: List<Float>, color: Int, opacity: Float) {
+            if (pendingTris.isNotEmpty() && (color != pendingColor || opacity != pendingOpacity)) {
+                flushBatch()
+            }
+            pendingColor = color
+            pendingOpacity = opacity
+            for (v in shapeTris) pendingTris.add(v)
+        }
+
         for (shape in data.shapes) {
             if (shape.fill) {
                 if (shape.triangles.isNotEmpty()) {
@@ -106,14 +147,7 @@ public class IconMesh internal constructor(data: IconData) {
                         if (x > maxX) maxX = x
                         if (y > maxY) maxY = y
                     }
-                    if (shape.fillOpacity < 1f) {
-                        // Tint layer: own batch, rendered with reduced alpha
-                        // underneath the main color batch.
-                        val (sv, si) = buildMesh(shapeTris)
-                        tintGroupList.add(TintGroup(sv, si, shape.fillOpacity))
-                    } else {
-                        tris.addAll(shapeTris)
-                    }
+                    addFill(shapeTris, shape.fillColor, shape.fillOpacity)
                 } else {
                     // Drop sub-3-point loops; dedupe closing points happens in
                     // bridgeContours.
@@ -122,9 +156,10 @@ public class IconMesh internal constructor(data: IconData) {
                     if (loops.isNotEmpty()) {
                         val cleanedLoops = dedupeLoops(loops)
                         if (cleanedLoops.size == 1) {
-                            // Single contour: reliable ear clipping (rendered
-                            // with DrawTriangleFilled — no seam lines).
-                            triangulate(cleanedLoops[0], tris)
+                            // Single contour: reliable ear clipping.
+                            val earTris = ArrayList<Float>(64)
+                            triangulate(cleanedLoops[0], earTris)
+                            addFill(earTris, shape.fillColor, shape.fillOpacity)
                         } else {
                             // Multiple contours: merge via earcut-style bridging
                             // and let ImGui's native concave fill triangulate.
@@ -151,16 +186,14 @@ public class IconMesh internal constructor(data: IconData) {
                         flat[i * 2] = loop[i].first
                         flat[i * 2 + 1] = loop[i].second
                     }
-                    strokeList.add(Stroke(flat, shape.strokeWidth))
+                    strokeList.add(Stroke(flat, shape.strokeWidth, shape.strokeColor, shape.fillOpacity))
                 }
             }
         }
 
-        val (v, i) = buildMesh(tris)
-        vertices = v
-        indices = i
+        flushBatch()
+        fillBatches = batchList
         strokes = strokeList
-        tintGroups = tintGroupList
         this.concavePolys = concavePolys
         bounds = floatArrayOf(
             if (data.viewBoxWidth > 0f) minX / data.viewBoxWidth else 0f,
@@ -169,8 +202,12 @@ public class IconMesh internal constructor(data: IconData) {
             if (data.viewBoxHeight > 0f) maxY / data.viewBoxHeight else 1f,
         )
         // Raw (viewBox-space) extent, used to scale vertices to draw-list
-        // coordinates in [draw]. bounds are normalized, so they cannot be
-        // used to scale raw vertices.
+        // coordinates in [draw]. bounds are normalized, so they cannot be used
+        // for that; the untouched min/max are kept for centring the content.
+        minContentX = minX
+        minContentY = minY
+        maxContentX = maxX
+        maxContentY = maxY
         pathSize = maxOf(maxX - minX, maxY - minY, 1e-4f)
         viewBoxSize = maxOf(data.viewBoxWidth, data.viewBoxHeight, 1e-4f)
     }
@@ -203,7 +240,89 @@ public class IconMesh internal constructor(data: IconData) {
         return vtx.toFloatArray() to idx.toIntArray()
     }
 
-    private fun emitBatch(drawList: ImDrawList, verts: FloatArray, idxs: IntArray, ox: Float, oy: Float, scale: Float, color: Int) {
+    /**
+     * Resolves the vertex color for a shape: an explicit shape color keeps
+     * its RGB and combines its alpha with [opacity] and the alpha of the
+     * caller-supplied [drawColor]; shapes without a color use [drawColor]
+     * scaled by [opacity].
+     */
+    private fun resolveColor(shapeColor: Int, opacity: Float, drawColor: Int): Int {
+        val drawAlpha = (drawColor ushr 24) and 0xFF
+        return if (shapeColor != 0) {
+            val alpha = (((shapeColor ushr 24) and 0xFF) * opacity * drawAlpha / 255f).toInt().coerceIn(0, 255)
+            (alpha shl 24) or (shapeColor and 0x00FFFFFF)
+        } else {
+            val alpha = (drawAlpha * opacity).toInt().coerceIn(0, 255)
+            (alpha shl 24) or (drawColor and 0x00FFFFFF)
+        }
+    }
+
+    /**
+     * Counts how many triangles reference each undirected edge, keyed by the
+     * vertex indices. Edges referenced once lie on the mesh boundary.
+     */
+    private fun edgeCounts(idx: IntArray): HashMap<Long, Int> {
+        val edges = HashMap<Long, Int>(idx.size)
+        var t = 0
+        while (t < idx.size) {
+            val a = edgeKey(idx[t], idx[t + 1])
+            val b = edgeKey(idx[t + 1], idx[t + 2])
+            val c = edgeKey(idx[t + 2], idx[t])
+            edges[a] = (edges[a] ?: 0) + 1
+            edges[b] = (edges[b] ?: 0) + 1
+            edges[c] = (edges[c] ?: 0) + 1
+            t += 3
+        }
+        return edges
+    }
+
+    /**
+     * Extracts the boundary contours of a triangle mesh: edges referenced by
+     * exactly one triangle are chained into closed loops (one loop per
+     * contour, holes included).
+     */
+    private fun boundaryLoops(verts: FloatArray, idx: IntArray, edges: HashMap<Long, Int>): List<Contour> {
+        val adjacency = HashMap<Int, MutableList<Int>>()
+        for ((k, count) in edges) {
+            if (count != 1) continue
+            val a = (k ushr 32).toInt()
+            val b = (k and 0xFFFFFFFFL).toInt()
+            adjacency.getOrPut(a) { ArrayList(2) }.add(b)
+            adjacency.getOrPut(b) { ArrayList(2) }.add(a)
+        }
+
+        val loops = ArrayList<Contour>(4)
+        val visited = HashSet<Long>(edges.size)
+        for (start in adjacency.keys.toList()) {
+            if (adjacency[start].isNullOrEmpty()) continue
+            val loop = ArrayList<Float>(32)
+            var prev = -1
+            var current = start
+            var closed = false
+            while (true) {
+                // Skip repeated points: a zero-length segment has no normal.
+                val x = verts[current * 2]
+                val y = verts[current * 2 + 1]
+                if (loop.size < 2 || loop[loop.size - 2] != x || loop[loop.size - 1] != y) {
+                    loop.add(x)
+                    loop.add(y)
+                }
+                val next = adjacency[current]?.firstOrNull { it != prev && !visited.contains(edgeKey(current, it)) }
+                if (next == null) break
+                visited.add(edgeKey(current, next))
+                prev = current
+                current = next
+                if (current == start) {
+                    closed = true
+                    break
+                }
+            }
+            if (loop.size >= 6) loops.add(Contour(loop.toFloatArray(), closed))
+        }
+        return loops
+    }
+
+    private fun emitMesh(drawList: ImDrawList, verts: FloatArray, idxs: IntArray, ox: Float, oy: Float, scale: Float, color: Int) {
         if (idxs.isEmpty() || verts.isEmpty()) return
         val uv = cachedWhiteUv
         drawList.primReserve(idxs.size, verts.size / 2)
@@ -221,6 +340,14 @@ public class IconMesh internal constructor(data: IconData) {
     }
 
     private companion object {
+        /**
+         * Feather width for shape edges. `AddPolyline` clamps anything at or
+         * below one pixel onto its single-pixel anti-aliased band, so this is
+         * the narrowest band the shape edge can be given; raising it would
+         * widen the edge instead of sharpening it.
+         */
+        const val FEATHER_WIDTH = 0.5f
+
         val cachedWhiteUv: FloatArray by lazy { whiteUv() }
     }
 
@@ -239,19 +366,30 @@ public class IconMesh internal constructor(data: IconData) {
         // draws outside the requested size.
         val scale = size / maxOf(viewBoxSize, pathSize)
         // Center the content's bounding box inside the size box.
-        val contentW = bounds[2] - bounds[0]
-        val contentH = bounds[3] - bounds[1]
-        val ox = pos.x + (size - contentW * size) / 2f
-        val oy = pos.y + (size - contentH * size) / 2f
+        // Centre the content's bounding box: its size in draw-list pixels is
+        // the raw span times the scale, and it starts where the content itself
+        // starts, not at the viewBox origin.
+        val ox = pos.x + (size - (maxContentX - minContentX) * scale) / 2f - minContentX * scale
+        val oy = pos.y + (size - (maxContentY - minContentY) * scale) / 2f - minContentY * scale
 
-        // Tint layers first (drawn beneath the main color).
-        for (tint in tintGroups) {
-            val alpha = ((color ushr 24) and 0xFF) * tint.alpha
-            val tintColor = ((alpha.toInt() and 0xFF) shl 24) or (color and 0x00FFFFFF)
-            emitBatch(drawList, tint.vertices, tint.indices, ox, oy, scale, tintColor)
+        // Fill batches, painted in shape order, each feathered along its own
+        // contours. Only the outline is anti-aliased: feathering every
+        // triangle would show seams inside the shape, and eroding the fill
+        // (as ImGui's own filled AA does) fades thin features.
+        for (batch in fillBatches) {
+            val batchColor = resolveColor(batch.color, batch.opacity, color)
+            emitMesh(drawList, batch.vertices, batch.indices, ox, oy, scale, batchColor)
+            for (outline in batch.outlines) {
+                val points = outline.points
+                val n = points.size / 2
+                if (n < 2) continue
+                val arr = Array(n) { ImVec2(ox + points[it * 2] * scale, oy + points[it * 2 + 1] * scale) }
+                // ImGui's own anti-aliased line: opaque on the contour, fading
+                // one pixel to either side, so the edge stays where the SVG put
+                // it and hole contours feather into the hole.
+                drawList.DrawPolyline(arr, batchColor, closed = outline.closed, thickness = FEATHER_WIDTH)
+            }
         }
-        // Main color batch.
-        emitBatch(drawList, vertices, indices, ox, oy, scale, color)
 
         // Loops whose ear clipping failed: let ImGui's native concave fill
         // handle them (it tolerates degenerate/self-intersecting geometry).
@@ -278,13 +416,17 @@ public class IconMesh internal constructor(data: IconData) {
             val arr = Array(count) { ImVec2(ox + pts[it * 2] * scale, oy + pts[it * 2 + 1] * scale) }
             drawList.DrawPolyline(
                 arr,
-                color,
+                resolveColor(stroke.color, stroke.opacity, color),
                 closed = closed,
                 thickness = stroke.width * (size / viewBoxSize),
             )
         }
     }
 }
+
+/** Undirected key of the edge between vertex indices [a] and [b]. */
+private fun edgeKey(a: Int, b: Int): Long =
+    if (a < b) (a.toLong() shl 32) or b.toLong() else (b.toLong() shl 32) or a.toLong()
 
 /**
  * Deduplicates near-coincident consecutive points and drops degenerate loops.

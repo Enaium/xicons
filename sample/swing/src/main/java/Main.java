@@ -17,7 +17,7 @@ import java.util.jar.JarFile;
  * @author Enaium
  */
 public class Main {
-    private static final String[] LIBS = {"antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler"};
+    private static final String[] LIBS = {"antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler", "intellij"};
     private static final String[] STYLES = {"Filled", "Outlined", "Twotone", "Default", "Regular", "Sharp", "Round"};
 
     public static void main(String[] args) {
@@ -29,7 +29,11 @@ public class Main {
         for (String lib : LIBS) {
             Map<String, List<Class<?>>> byStyle = scanLib(lib);
             byStyle.forEach((style, classes) ->
-                    tabbedPane.addTab(cap(lib) + " " + style, createIconPanel(classes, cap(lib) + " " + style + " Icons")));
+                    tabbedPane.addTab(
+                            style.isEmpty() ? cap(lib) : cap(lib) + " " + style,
+                            createIconPanel(
+                                    classes,
+                                    style.isEmpty() ? cap(lib) + " Icons" : cap(lib) + " " + style + " Icons")));
         }
         frame.setContentPane(tabbedPane);
         frame.setLocationRelativeTo(null);
@@ -69,11 +73,16 @@ public class Main {
     }
 
     private static void addIconClass(String simple, String lib, Map<String, List<Class<?>>> byStyle) {
-        String style = "Default";
-        for (String s : STYLES) {
-            if (simple.endsWith(s)) {
-                style = s;
-                break;
+        // Style suffixes only exist in libraries that ship them (antd, fluent,
+        // material, ...). The IntelliJ gallery has no such variants, so it stays a
+        // single tab with its own icon names.
+        String style = "intellij".equals(lib) ? "" : "Default";
+        if (!style.isEmpty()) {
+            for (String s : STYLES) {
+                if (simple.endsWith(s)) {
+                    style = s;
+                    break;
+                }
             }
         }
         try {

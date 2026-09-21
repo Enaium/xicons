@@ -44,6 +44,10 @@ public class IconData(
         public val stroke: Boolean,
         public val strokeWidth: Float,
         public val fillOpacity: Float = 1f,
+        /** Packed ARGB fill color; 0 = inherit the color passed to draw. */
+        public val fillColor: Int = 0,
+        /** Packed ARGB stroke color; 0 = inherit the color passed to draw. */
+        public val strokeColor: Int = 0,
         public val triangles: FloatArray = FloatArray(0),
         public val loops: List<List<Pair<Float, Float>>> = emptyList(),
     )

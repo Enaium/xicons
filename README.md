@@ -6,7 +6,7 @@ XIcons is a powerful Java icon library collection that provides Java implementat
 
 ## ✨ Features
 
-- 🎨 **Multiple Icon Library Support**: Includes popular icon libraries such as Fluent, Antd, Carbon, Font Awesome, Ionicons, Material Design, Tabler, and more
+- 🎨 **Multiple Icon Library Support**: Includes popular icon libraries such as Fluent, Antd, Carbon, Font Awesome, Ionicons, Material Design, Tabler, IntelliJ, and more
 - 🖥️ **Dual Framework Support**: Supports both Swing and JavaFX applications
 
 ## 📚 Supported Icon Libraries
@@ -46,6 +46,10 @@ XIcons is a powerful Java icon library collection that provides Java implementat
 - Filled Icons
 - Sharp Icons
 
+### IntelliJ Icons
+- The [JetBrains IntelliJ icon gallery](https://intellij-icons.jetbrains.design) (~21,600 icons)
+- Light and dark variants, colors kept from the source SVGs
+
 ## 🖼️ Preview
 
 ![swing](https://s2.loli.net/2025/08/14/9RU1BfotKdzZbNS.png)
@@ -74,7 +78,7 @@ Add the following dependencies to your `pom.xml` file:
 <dependency>
     <groupId>cn.enaium.xicons</groupId>
     <artifactId>xicons-swing</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.3</version>
     <classifier>fluent</classifier>
 </dependency>
 ```
@@ -84,7 +88,7 @@ Add the following dependencies to your `pom.xml` file:
 <dependency>
     <groupId>cn.enaium.xicons</groupId>
     <artifactId>xicons-jfx</artifactId>
-    <version>1.0.2</version>
+    <version>1.0.3</version>
     <classifier>fluent</classifier>
 </dependency>
 ```
@@ -95,24 +99,24 @@ Add the following dependencies to your `build.gradle` file:
 
 #### Swing Version
 ```gradle
-implementation 'cn.enaium.xicons:xicons-swing:1.0.2:fluent'
+implementation 'cn.enaium.xicons:xicons-swing:1.0.3:fluent'
 ```
 
 #### JavaFX Version
 ```gradle
-implementation 'cn.enaium.xicons:xicons-jfx:1.0.2:fluent'
+implementation 'cn.enaium.xicons:xicons-jfx:1.0.3:fluent'
 ```
 
 Or in Kotlin DSL (`build.gradle.kts`):
 
 #### Swing Version
 ```kotlin
-implementation("cn.enaium.xicons:xicons-swing:1.0.2:fluent")
+implementation("cn.enaium.xicons:xicons-swing:1.0.3:fluent")
 ```
 
 #### JavaFX Version
 ```kotlin
-implementation("cn.enaium.xicons:xicons-jfx:1.0.2:fluent")
+implementation("cn.enaium.xicons:xicons-jfx:1.0.3:fluent")
 ```
 
 ## 🧩 Kotlin Multiplatform Support
@@ -124,7 +128,8 @@ kotlin {
     sourceSets {
         val commonMain by getting {
             dependencies {
-                implementation("cn.enaium.xicons:xicons-compose-fluent:1.0.2")
+                implementation("cn.enaium.xicons:xicons-compose-fluent:1.0.3")
+                implementation("cn.enaium.xicons:xicons-compose-intellij:1.0.3")
             }
         }
     }
@@ -140,16 +145,16 @@ kotlin {
     sourceSets {
         val commonMain by getting {
             dependencies {
-                implementation("cn.enaium.xicons:xicons-imgui-material:1.0.2")
-                implementation("cn.enaium.xicons:xicons-imgui-tabler:1.0.2")
-                implementation("cn.enaium.imgui:imgui-kmp:1.0.13")
+                implementation("cn.enaium.xicons:xicons-imgui-material:1.0.3")
+                implementation("cn.enaium.xicons:xicons-imgui-tabler:1.0.3")
+                implementation("cn.enaium.imgui:imgui-kmp:1.0.16")
             }
         }
     }
 }
 ```
 
-Available modules: `xicons-imgui-antd`, `xicons-imgui-carbon`, `xicons-imgui-fa`, `xicons-imgui-fluent`, `xicons-imgui-ionicons4`, `xicons-imgui-ionicons5`, `xicons-imgui-material`, `xicons-imgui-tabler`.
+Available modules: `xicons-imgui-antd`, `xicons-imgui-carbon`, `xicons-imgui-fa`, `xicons-imgui-fluent`, `xicons-imgui-ionicons4`, `xicons-imgui-ionicons5`, `xicons-imgui-material`, `xicons-imgui-tabler`, `xicons-imgui-intellij`.
 
 ```kotlin
 import cn.enaium.xicons.imgui.icons.fluent.AnimalDogFilled
@@ -166,6 +171,19 @@ AnimalDog.drawCentered(ImVec2(cx, cy), 32f)
 
 // Each icon is a top-level val — only used icons survive shrinking
 ```
+
+### IntelliJ Icons
+
+`xicons-imgui-intellij`, `xicons-compose-intellij` and the Swing/JavaFX `:intellij` artifacts carry the
+[JetBrains IntelliJ icon set](https://intellij-icons.jetbrains.design) (Apache 2.0), about 21,600 icons.
+Unlike the other libraries these icons keep their SVG colors (light and dark variants are separate
+icons, dark ones suffixed with `Dark`). Icons come from the icon gallery: the `syncIntellijIcons` task
+downloads them into the build directory before generation, so the first build needs network access.
+
+The gallery is generated in groups - one per first letter of the icon set name, so that no single
+Kotlin module has to compile 20k+ files - and the modules above re-export every group. A single
+dependency is therefore enough, and all icons share the
+`cn.enaium.xicons.<framework>.icons.intellij` package.
 
 ## 💻 Usage
 

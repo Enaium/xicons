@@ -24,11 +24,18 @@ kotlin {
             implementation(project(":xicons-imgui:xicons-imgui-ionicons5"))
             implementation(project(":xicons-imgui:xicons-imgui-material"))
             implementation(project(":xicons-imgui:xicons-imgui-tabler"))
+            implementation(project(":xicons-imgui:xicons-imgui-intellij"))
             implementation(libs.imgui.kmp)
         }
         jvmMain.dependencies {
             implementation(libs.imgui.kmp)
             implementation(libs.sdl.kmp)
+        }
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+            // Used to prove that a packaged application keeps only the icons it
+            // references (see IconPruningTest); test-only, never published.
+            implementation(libs.proguard.base)
         }
     }
 }

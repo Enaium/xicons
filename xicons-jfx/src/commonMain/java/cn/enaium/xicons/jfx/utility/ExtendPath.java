@@ -22,6 +22,7 @@
 
 package cn.enaium.xicons.jfx.utility;
 
+import javafx.scene.paint.Color;
 import javafx.collections.ObservableList;
 import javafx.scene.shape.*;
 
@@ -37,6 +38,8 @@ public class ExtendPath extends Path {
     }
 
     private double fillOpacity = 1.0;
+    private Color fillColor;
+    private Color strokeColor;
 
     public void setFillOpacity(double fillOpacity) {
         this.fillOpacity = fillOpacity;
@@ -44,6 +47,24 @@ public class ExtendPath extends Path {
 
     public double getFillOpacity() {
         return fillOpacity;
+    }
+
+    /** Explicit fill color from the SVG; null inherits the icon color. */
+    public void setFillColor(Color fillColor) {
+        this.fillColor = fillColor;
+    }
+
+    public Color getFillColor() {
+        return fillColor;
+    }
+
+    /** Explicit stroke color from the SVG; null inherits the icon color. */
+    public void setStrokeColor(Color strokeColor) {
+        this.strokeColor = strokeColor;
+    }
+
+    public Color getStrokeColor() {
+        return strokeColor;
     }
 
     public void setStrokeLineCap(String cap) {

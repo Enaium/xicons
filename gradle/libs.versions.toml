@@ -3,16 +3,20 @@ javafx = "0.1.0"
 javapoet = "0.19.0"
 kotlinpoet = "2.3.0"
 flatlaf = "3.7.2"
-imgui = "1.0.13"
-sdl = "1.0.10"
+imgui = "1.0.16"
+sdl = "1.0.13"
 maven = "0.37.0"
 android = "9.3.1"
 kotlin = "2.4.10"
 compose = "1.12.0"
+gson = "2.11.0"
+proguard = "7.6.1"
 
 [libraries]
 javapoet = { module = "com.palantir.javapoet:javapoet", version.ref = "javapoet" }
 kotlinpoet = { module = "com.squareup:kotlinpoet", version.ref = "kotlinpoet" }
+gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+proguard-base = { module = "com.guardsquare:proguard-base", version.ref = "proguard" }
 flatlaf = { module = "com.formdev:flatlaf", version.ref = "flatlaf" }
 imgui-kmp = { module = "cn.enaium.imgui:imgui-kmp", version.ref = "imgui" }
 sdl-kmp = { module = "cn.enaium.sdl:sdl-kmp", version.ref = "sdl" }

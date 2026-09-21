@@ -10,6 +10,7 @@ repositories {
 dependencies {
     implementation(libs.javapoet)
     implementation(libs.kotlinpoet)
+    implementation(libs.gson)
 }
 
 gradlePlugin {
@@ -29,6 +30,10 @@ gradlePlugin {
         create("xicons-imgui") {
             id = "xicons-imgui"
             implementationClass = "XIconsImguiPlugin"
+        }
+        create("xicons-intellij") {
+            id = "xicons-intellij"
+            implementationClass = "XIconsIntellijPlugin"
         }
     }
 }

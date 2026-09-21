@@ -43,7 +43,11 @@ class SvgShape(
     val strokeLineCap: String?,
     val strokeLineJoin: String?,
     val evenOdd: Boolean,
-    val fillOpacity: Double = 1.0
+    val fillOpacity: Double = 1.0,
+    /** Explicit packed ARGB fill color from the SVG, or null to inherit the caller's color. */
+    val fillColor: Int? = null,
+    /** Explicit packed ARGB stroke color from the SVG, or null to inherit the caller's color. */
+    val strokeColor: Int? = null
 )
 
 /**
@@ -64,7 +68,9 @@ fun svg(content: String, f: Boolean = false, tintThreshold: Double = 0.5): List<
     }.newDocumentBuilder().parse(ByteArrayInputStream(content.toByteArray()))
 
     val shapes = mutableListOf<SvgShapeInternal>()
-    walk(document.documentElement, Style(), shapes, f)
+    val defs = HashMap<String, Element>()
+    collectIds(document.documentElement, defs)
+    walk(document.documentElement, Style(), shapes, f, defs)
 
     // Keep every shape: multi-tone icons (antd twotone, material twotone)
     // carry secondary layers as low-opacity fills that must render as tints,
@@ -86,6 +92,31 @@ fun extractSvgViewBoxAttributes(svg: String): List<String> {
     return result
 }
 
+/**
+ * Drops a trailing `24` size suffix - the default icon size, whose variant is
+ * the icon itself - keeping an optional `Dark` marker last. Only the end of the
+ * name is considered: set prefixes such as `NetIcons24` or `ProductLogosIcons24`
+ * contain the digits too and must survive.
+ */
+fun stripDefaultSizeSuffix(name: String): String {
+    val dark = name.endsWith("Dark")
+    val base = if (dark) name.removeSuffix("Dark") else name
+    return base.removeSuffix("24") + if (dark) "Dark" else ""
+}
+
+/**
+ * Parses a `viewBox` value into width and height. SVG allows the four numbers
+ * to be separated by whitespace, commas or both ("0 0 24 24", "0,0,16,16"),
+ * and a missing or incomplete attribute falls back to the 24x24 default the
+ * generators assume.
+ */
+fun parseViewBox(viewBox: String?): Pair<Double, Double> {
+    val parts = viewBox.orEmpty().trim().split(Regex("[,\\s]+")).filter { it.isNotEmpty() }
+    val width = parts.getOrNull(2)?.toDoubleOrNull() ?: 24.0
+    val height = parts.getOrNull(3)?.toDoubleOrNull() ?: width
+    return width to height
+}
+
 private data class SvgShapeInternal(
     val commands: List<String>,
     val fill: Boolean,
@@ -94,11 +125,16 @@ private data class SvgShapeInternal(
     val strokeLineCap: String?,
     val strokeLineJoin: String?,
     val evenOdd: Boolean,
-    val opacity: Double
+    val opacity: Double,
+    val fillColor: Int?,
+    val strokeColor: Int?
 )
 
 private val SvgShapeInternal.asPublic: SvgShape
-    get() = SvgShape(commands, fill, stroke, strokeWidth, strokeLineCap, strokeLineJoin, evenOdd, opacity)
+    get() = SvgShape(
+        commands, fill, stroke, strokeWidth, strokeLineCap, strokeLineJoin, evenOdd, opacity,
+        fillColor, strokeColor
+    )
 
 private class Style(
     var fill: String? = null,
@@ -185,7 +221,13 @@ private fun parseTransform(value: String?): Matrix {
     return m
 }
 
-private fun walk(node: Node, style: Style, shapes: MutableList<SvgShapeInternal>, f: Boolean) {
+private fun walk(
+    node: Node,
+    style: Style,
+    shapes: MutableList<SvgShapeInternal>,
+    f: Boolean,
+    defs: Map<String, Element>
+) {
     if (node.nodeType != Node.ELEMENT_NODE) return
     val element = node as Element
     when (element.tagName) {
@@ -193,8 +235,24 @@ private fun walk(node: Node, style: Style, shapes: MutableList<SvgShapeInternal>
             val child = style.child()
             inherit(element, child)
             for (i in 0 until element.childNodes.length) {
-                walk(element.childNodes.item(i), child, shapes, f)
+                walk(element.childNodes.item(i), child, shapes, f, defs)
             }
+        }
+
+        // Reusable content is painted where <use> references it.
+        "defs", "symbol" -> return
+
+        "use" -> {
+            val child = style.child()
+            inherit(element, child)
+            val href = attr(element, "href") ?: attr(element, "xlink:href") ?: return
+            val target = defs[href.removePrefix("#")] ?: return
+            val x = attr(element, "x")?.toDoubleOrNull() ?: 0.0
+            val y = attr(element, "y")?.toDoubleOrNull() ?: 0.0
+            if (x != 0.0 || y != 0.0) {
+                child.transform = child.transform.multiply(Matrix(1.0, 0.0, 0.0, 1.0, x, y))
+            }
+            walk(target, child, shapes, f, defs)
         }
 
         "path", "circle", "ellipse", "rect", "line", "polyline", "polygon" -> {
@@ -211,6 +269,17 @@ private fun walk(node: Node, style: Style, shapes: MutableList<SvgShapeInternal>
             }
             shape?.let { shapes.add(it) }
         }
+    }
+}
+
+/** Records every element carrying an `id`, so `<use>` can resolve references. */
+private fun collectIds(node: Node, defs: MutableMap<String, Element>) {
+    if (node.nodeType != Node.ELEMENT_NODE) return
+    val element = node as Element
+    val id = element.getAttribute("id")
+    if (id.isNotEmpty()) defs[id] = element
+    for (i in 0 until element.childNodes.length) {
+        collectIds(element.childNodes.item(i), defs)
     }
 }
 
@@ -243,7 +312,9 @@ private fun shapeFromPath(element: Element, style: Style, f: Boolean): SvgShapeI
         style.strokeLineCap,
         style.strokeLineJoin,
         evenOdd(style),
-        style.effectiveOpacity()
+        style.effectiveOpacity(),
+        fillColor(style),
+        strokeColor(style)
     )
 }
 
@@ -295,7 +366,9 @@ private fun ellipseCommands(
         style.strokeLineCap,
         style.strokeLineJoin,
         evenOdd(style),
-        style.effectiveOpacity()
+        style.effectiveOpacity(),
+        fillColor(style),
+        strokeColor(style)
     )
 }
 
@@ -339,7 +412,9 @@ private fun shapeFromRect(element: Element, style: Style, f: Boolean): SvgShapeI
         style.strokeLineCap,
         style.strokeLineJoin,
         evenOdd(style),
-        style.effectiveOpacity()
+        style.effectiveOpacity(),
+        fillColor(style),
+        strokeColor(style)
     )
 }
 
@@ -361,7 +436,9 @@ private fun shapeFromLine(element: Element, style: Style, f: Boolean): SvgShapeI
         style.strokeLineCap,
         style.strokeLineJoin,
         evenOdd(style),
-        style.effectiveOpacity()
+        style.effectiveOpacity(),
+        fillColor(style),
+        strokeColor(style)
     )
 }
 
@@ -385,7 +462,9 @@ private fun shapeFromPoly(element: Element, style: Style, close: Boolean, f: Boo
         style.strokeLineCap,
         style.strokeLineJoin,
         evenOdd(style),
-        style.effectiveOpacity()
+        style.effectiveOpacity(),
+        fillColor(style),
+        strokeColor(style)
     )
 }
 
@@ -397,6 +476,67 @@ private fun fillEnabled(style: Style): Boolean {
 private fun strokeEnabled(style: Style): Boolean {
     val stroke = style.stroke ?: return false
     return stroke != "none"
+}
+
+/** Explicit fill color of a style, or null when it inherits the caller's color. */
+private fun fillColor(style: Style): Int? = if (fillEnabled(style)) parseColor(style.fill) else null
+
+/** Explicit stroke color of a style, or null when it inherits the caller's color. */
+private fun strokeColor(style: Style): Int? = if (strokeEnabled(style)) parseColor(style.stroke) else null
+
+private val NAMED_COLORS = mapOf(
+    "white" to 0xFFFFFFFF.toInt(),
+    "black" to 0xFF000000.toInt(),
+    "silver" to 0xFFC0C0C0.toInt(),
+    "gray" to 0xFF808080.toInt(),
+    "grey" to 0xFF808080.toInt(),
+    "red" to 0xFFFF0000.toInt(),
+    "maroon" to 0xFF800000.toInt(),
+    "yellow" to 0xFFFFFF00.toInt(),
+    "olive" to 0xFF808000.toInt(),
+    "lime" to 0xFF00FF00.toInt(),
+    "green" to 0xFF008000.toInt(),
+    "aqua" to 0xFF00FFFF.toInt(),
+    "teal" to 0xFF008080.toInt(),
+    "blue" to 0xFF0000FF.toInt(),
+    "navy" to 0xFF000080.toInt(),
+    "fuchsia" to 0xFFFF00FF.toInt(),
+    "magenta" to 0xFFFF00FF.toInt(),
+    "purple" to 0xFF800080.toInt()
+)
+
+/**
+ * Parses an SVG paint value (`#RGB`, `#RRGGBB`, `#RRGGBBAA` or a CSS named
+ * color) into packed ARGB. Returns null for `none`, `currentColor`,
+ * `transparent` and anything unrecognized (those inherit the caller color).
+ */
+internal fun parseColor(paint: String?): Int? {
+    val v = paint?.trim() ?: return null
+    if (v.isEmpty()) return null
+    if (v.equals("none", true) || v.equals("currentColor", true) ||
+        v.equals("inherit", true) || v.equals("transparent", true)
+    ) {
+        return null
+    }
+    if (v.startsWith("#")) {
+        val hex = v.substring(1)
+        return when (hex.length) {
+            3 -> {
+                val r = hex[0].digitToIntOrNull(16) ?: return null
+                val g = hex[1].digitToIntOrNull(16) ?: return null
+                val b = hex[2].digitToIntOrNull(16) ?: return null
+                0xFF shl 24 or ((r * 17) shl 16) or ((g * 17) shl 8) or (b * 17)
+            }
+            6 -> hex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+            8 -> {
+                val rgb = hex.substring(0, 6).toLongOrNull(16) ?: return null
+                val a = hex.substring(6, 8).toIntOrNull(16) ?: return null
+                ((a.toLong() shl 24) or rgb).toInt()
+            }
+            else -> null
+        }
+    }
+    return NAMED_COLORS[v.lowercase()]
 }
 
 private fun evenOdd(style: Style): Boolean = style.fillRule == "evenodd"
@@ -664,8 +804,8 @@ private fun convertPathDataToJava(d: String, f: Boolean = false, transform: Matr
                     val rx = cursor.nextNumber()
                     val ry = cursor.nextNumber()
                     val rot = cursor.nextNumber()
-                    val large = cursor.nextNumber().toInt()
-                    val sweep = cursor.nextNumber().toInt()
+                    val large = cursor.nextFlag()
+                    val sweep = cursor.nextFlag()
                     var x = cursor.nextNumber()
                     var y = cursor.nextNumber()
                     if (rel) {
@@ -766,6 +906,19 @@ private class PathCursor(private val s: String) {
         }
         check(start != i) { "Number expected at " + i }
         return s.substring(start, i).toDouble()
+    }
+
+    /**
+     * SVG arc flags are the single characters `0`/`1` and may be written
+     * without separators (`a1 1 0 001 1`).
+     */
+    fun nextFlag(): Int {
+        skipWs()
+        check(i < s.length) { "Flag expected at " + i }
+        val c = s.get(i)
+        check(c == '0' || c == '1') { "Flag expected at " + i }
+        i++
+        return c - '0'
     }
 
     fun skipWs() {

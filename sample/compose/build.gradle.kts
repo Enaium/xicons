@@ -15,6 +15,7 @@ kotlin {
             implementation(project(":xicons-compose:xicons-compose-ionicons5"))
             implementation(project(":xicons-compose:xicons-compose-material"))
             implementation(project(":xicons-compose:xicons-compose-tabler"))
+            implementation(project(":xicons-compose:xicons-compose-intellij"))
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)

@@ -66,13 +66,15 @@ public abstract class PathIcon extends Group {
             path.setScaleX(width / 24.0);
             path.setScaleY(height / 24.0);
             boolean stroked = shape.getStrokeWidth() > 0;
+            // Explicit SVG colors win; otherwise the icon color is used.
+            Color fillBase = shape.getFillColor() != null ? shape.getFillColor() : color;
             if (shape.isFillEnabled() && shape.getFillOpacity() < 1.0) {
-                path.setFill(Color.color(color.getRed(), color.getGreen(), color.getBlue(),
-                        color.getOpacity() * shape.getFillOpacity()));
+                path.setFill(Color.color(fillBase.getRed(), fillBase.getGreen(), fillBase.getBlue(),
+                        fillBase.getOpacity() * shape.getFillOpacity()));
             } else {
-                path.setFill(shape.isFillEnabled() ? color : null);
+                path.setFill(shape.isFillEnabled() ? fillBase : null);
             }
-            path.setStroke(stroked ? color : null);
+            path.setStroke(stroked ? (shape.getStrokeColor() != null ? shape.getStrokeColor() : color) : null);
             path.setStrokeWidth(shape.getStrokeWidth());
             path.setStrokeLineCap(shape.getStrokeLineCap());
             path.setStrokeLineJoin(shape.getStrokeLineJoin());

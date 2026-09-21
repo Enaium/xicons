@@ -21,6 +21,7 @@ val ionicons4 = java.sourceSets.createGen("ionicons4")
 val ionicons5 = java.sourceSets.createGen("ionicons5")
 val material = java.sourceSets.createGen("material")
 val tabler = java.sourceSets.createGen("tabler")
+val intellij = java.sourceSets.createGen("intellij")
 
 java.sourceSets.test {
     compileClasspath += commonMain.output
@@ -41,6 +42,8 @@ java.sourceSets.test {
     runtimeClasspath += material.output
     compileClasspath += tabler.output
     runtimeClasspath += tabler.output
+    compileClasspath += intellij.output
+    runtimeClasspath += intellij.output
 }
 
 val antdJar = tasks.register<Jar>("antdJar") {
@@ -91,6 +94,12 @@ val tablerJar = tasks.register<Jar>("tablerJar") {
     from(tabler.output)
 }
 
+val intellijJar = tasks.register<Jar>("intellijJar") {
+    archiveClassifier.set("intellij")
+    from(commonMain.output)
+    from(intellij.output)
+}
+
 
 tasks.jar {
     archiveClassifier.set("all")
@@ -103,7 +112,8 @@ tasks.jar {
     from(ionicons5.output)
     from(material.output)
     from(tabler.output)
-    dependsOn(antdJar, carbonJar, faJar, fluentJar, ionicons4Jar, ionicons5Jar, materialJar, tablerJar)
+    from(intellij.output)
+    dependsOn(antdJar, carbonJar, faJar, fluentJar, ionicons4Jar, ionicons5Jar, materialJar, tablerJar, intellijJar)
 }
 
 afterEvaluate {
@@ -118,6 +128,7 @@ afterEvaluate {
                 artifact(ionicons5Jar)
                 artifact(materialJar)
                 artifact(tablerJar)
+                artifact(intellijJar)
             }
         }
     }

@@ -44,3 +44,6 @@ bin/
 
 local.properties
 .kotlin
+
+# ImGui runtime window layout
+imgui.ini

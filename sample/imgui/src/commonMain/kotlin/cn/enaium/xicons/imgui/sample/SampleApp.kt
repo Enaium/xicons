@@ -82,7 +82,7 @@ internal fun runSample(frames: Int, iconSets: List<Pair<String, List<Pair<String
 
                 var frameCount = 0
                 var running = true
-                var selected = 2 // Antd Twotone: multi-tone icons with tint layers
+                var selected = 0
                 var query = ""
                 while (running && frameCount < frames) {
                     while (true) {

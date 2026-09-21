@@ -53,20 +53,23 @@ public abstract class PathIcon implements Icon {
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         g2d.scale(width / 24.0, height / 24.0);
-        g2d.setColor(color);
         for (ExtendPath path : paths()) {
-            // Tint layers (twotone backgrounds) fill with reduced opacity.
-            if (path.isFillEnabled() && path.getFillOpacity() < 1.0) {
-                Graphics2D tg = (Graphics2D) g2d.create();
-                tg.setComposite(AlphaComposite.SrcOver.derive((float) path.getFillOpacity()));
-                tg.fill(path);
-                tg.dispose();
-                continue;
-            }
             if (path.isFillEnabled()) {
-                g2d.fill(path);
+                // Explicit SVG colors win; otherwise the icon color is used.
+                g2d.setColor(path.getFillColor() != null ? path.getFillColor() : color);
+                if (path.getFillOpacity() < 1.0) {
+                    // Translucent layers (e.g. twotone backgrounds).
+                    Graphics2D tg = (Graphics2D) g2d.create();
+                    tg.setComposite(AlphaComposite.SrcOver.derive((float) path.getFillOpacity()));
+                    tg.setColor(g2d.getColor());
+                    tg.fill(path);
+                    tg.dispose();
+                } else {
+                    g2d.fill(path);
+                }
             }
             if (path.getStrokeWidth() > 0) {
+                g2d.setColor(path.getStrokeColor() != null ? path.getStrokeColor() : color);
                 g2d.setStroke(new BasicStroke((float) path.getStrokeWidth(), path.getStrokeCap(), path.getStrokeJoin()));
                 g2d.draw(path);
             }

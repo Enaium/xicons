@@ -30,12 +30,21 @@ import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeSpec
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.support.uppercaseFirstChar
-import utility.IconsType
 import utility.extractSvgViewBoxAttributes
+import utility.parseViewBox
 import utility.flattenCommands
 import utility.kotlinBuilder
+import utility.stripDefaultSizeSuffix
 import utility.svg
 import utility.tessellateContours
 import java.io.File
@@ -48,55 +57,70 @@ import java.io.File
  *
  * @author Enaium
  */
-open class GenerateImguiTask : DefaultTask() {
+abstract class GenerateImguiTask : DefaultTask() {
+
+    /** Icon sources (SVG files), populated by `syncXIcons`. */
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconsDir: DirectoryProperty
+
+    /** Optional comma-separated library filter (Gradle property `xiconsImguiLibs`). */
+    @get:Input
+    @get:Optional
+    abstract val libsFilter: Property<String>
+
+    /**
+     * Whether to skip `@sicons` size variants (`Foo24.svg`). IntelliJ icon
+     * names legitimately contain digits such as `20x20`, so they turn this off.
+     */
+    @get:Input
+    abstract val filterSizeVariants: Property<Boolean>
+
+    /** Generated sources root for this project. */
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
     @TaskAction
     fun execute() {
-        val icons = project.rootProject.layout.buildDirectory.get().asFile.toPath()
-            .resolve("icons")
-            .resolve("node_modules")
-            .resolve("@sicons")
-
+        val icons = iconsDir.get().asFile.toPath()
         val projectLib = project.name.removePrefix("xicons-imgui-")
-        val onlyLibs = project.findProperty("xiconsImguiLibs")?.toString()
+        val onlyLibs = libsFilter.orNull
             ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
             ?: listOf(projectLib)
 
+        val generatedRoot = outputDir.get().asFile
+        if (generatedRoot.exists()) {
+            generatedRoot.deleteRecursively()
+        }
+
         icons.toFile().listFiles()
-            .filter { dir -> onlyLibs == null || dir.name in onlyLibs }
+            .filter { dir -> dir.name in onlyLibs }
             .forEach { dir ->
-                val generatedRoot = project.projectDir.resolve("build/generated/commonMain/kotlin")
-                if (generatedRoot.exists()) {
-                    generatedRoot.deleteRecursively()
-                }
-                val sourceDir = generatedRoot.resolve("cn/enaium/xicons/imgui/icons/${dir.name}")
-
-
-
+                val skipSizes = filterSizeVariants.get()
                 dir.listFiles()?.filter { file ->
-                    file.extension == "svg" && !listOf("12", "16", "20", "28", "32", "48")
-                        .any { size -> file.nameWithoutExtension.contains(size) }
+                    file.extension == "svg" && (!skipSizes || SIZE_VARIANTS.none { size ->
+                        file.nameWithoutExtension.contains(size)
+                    })
                 }?.forEach { svgFile ->
-                    val svgName = svgFile.nameWithoutExtension.replace("24", "")
-                    val type = IconsType.entries.find { svgName.endsWith(it.text) } ?: IconsType.DEFAULT
-                    val iconName = svgName.removeSuffix(type.text)
-
-                    generateIconFile(dir.name, iconName, svgFile, generatedRoot)
+                    generateIconFile(dir.name, svgFile, generatedRoot)
                 }
             }
         }
     }
 
-    private fun generateIconFile(libName: String, iconName: String, svgFile: File, generatedRoot: File) {
+private val SIZE_VARIANTS = listOf("12", "16", "20", "28", "32", "48")
+
+/** Upper-case hex literal of a packed ARGB color, e.g. `FF6E6E6E`. */
+private fun hex(argb: Int): String = java.lang.String.format("%08X", argb)
+
+private fun generateIconFile(libName: String, svgFile: File, generatedRoot: File) {
         val dataName = svgFile.nameWithoutExtension + "_data"
         val content = svgFile.readText()
-        val viewBox = extractSvgViewBoxAttributes(content).firstOrNull() ?: "0 0 24 24"
-        val parts = viewBox.split(" ")
-        val vbW = parts[2].toFloat()
-        val vbH = parts[3].toFloat()
+        val (vbW, vbH) = parseViewBox(extractSvgViewBoxAttributes(content).firstOrNull())
 
         val shapes = svg(content)
         val iconDataClass = ClassName("cn.enaium.xicons.imgui", "IconData")
-        val builder = kotlinBuilder("cn.enaium.xicons.imgui.icons.$libName", svgFile.nameWithoutExtension.replace("24", ""))
+        val builder = kotlinBuilder("cn.enaium.xicons.imgui.icons.$libName", stripDefaultSizeSuffix(svgFile.nameWithoutExtension))
             .indent("    ")
 
         // Each shape is emitted as its own private function so the bytecode
@@ -112,6 +136,8 @@ open class GenerateImguiTask : DefaultTask() {
             body.add("stroke = %L,\n", shape.stroke)
             body.add("strokeWidth = %Lf,\n", shape.strokeWidth.toFloat())
             body.add("fillOpacity = %Lf,\n", shape.fillOpacity.toFloat())
+            shape.fillColor?.let { body.add("fillColor = 0x%L.toInt(),\n", hex(it)) }
+            shape.strokeColor?.let { body.add("strokeColor = 0x%L.toInt(),\n", hex(it)) }
             if (shape.fill) {
                 // Pre-tessellate filled contours with the even-odd rule so the
                 // runtime only emits triangles (holes, concave outlines and
@@ -164,8 +190,8 @@ open class GenerateImguiTask : DefaultTask() {
         val shapeCode = CodeBlock.builder()
         shapeCode.add("IconData(\n")
         shapeCode.indent()
-        shapeCode.add("viewBoxWidth = %Lf,\n", vbW)
-        shapeCode.add("viewBoxHeight = %Lf,\n", vbH)
+        shapeCode.add("viewBoxWidth = %Lf,\n", vbW.toFloat())
+        shapeCode.add("viewBoxHeight = %Lf,\n", vbH.toFloat())
         shapeCode.add("shapes = listOf(\n")
         shapeCode.indent()
         shapes.indices.forEach { si ->
@@ -186,7 +212,7 @@ open class GenerateImguiTask : DefaultTask() {
         )
 
         val iconClass = ClassName("cn.enaium.xicons.imgui", "Icon")
-        val propertyName = svgFile.nameWithoutExtension.replace("24", "")
+        val propertyName = stripDefaultSizeSuffix(svgFile.nameWithoutExtension)
         builder.addProperty(
             PropertySpec.builder(propertyName, iconClass, KModifier.PUBLIC)
                 .initializer("%T.fromData($dataName)", iconClass)

@@ -6,7 +6,8 @@ XIcons 是一个强大的 Java 图标库集合，提供了多个流行的图标�
 
 ## ✨ 特性
 
-- 🎨 **多图标库支持**：包含 Fluent、Antd、Carbon、Font Awesome、Ionicons、Material Design、Tabler 等流行图标库
+- 🎨 **多图标库支持**
+- 🧩 **Kotlin Multiplatform 支持**: Compose 与 ImGui(imgui-kmp)模块：包含 Fluent、Antd、Carbon、Font Awesome、Ionicons、Material Design、Tabler 等流行图标库
 - 🖥️ **双框架支持**：同时支持 Swing 和 JavaFX 应用程序
 
 ## 📚 支持的图标库
@@ -46,6 +47,10 @@ XIcons 是一个强大的 Java 图标库集合，提供了多个流行的图标�
 - Filled Icons
 - Sharp Icons
 
+### IntelliJ Icons
+- [JetBrains IntelliJ 图标库](https://intellij-icons.jetbrains.design)(约 21,600 个图标)
+- 明暗两套变体,保留源 SVG 的颜色
+
 ## 🖼️ 效果
 
 ![swing](https://s2.loli.net/2025/08/14/9RU1BfotKdzZbNS.png)
@@ -74,7 +79,7 @@ XIcons 是一个强大的 Java 图标库集合，提供了多个流行的图标�
 <dependency>
     <groupId>cn.enaium.xicons</groupId>
     <artifactId>xicons-swing</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.3</version>
     <classifier>fluent</classifier>
 </dependency>
 ```
@@ -84,7 +89,7 @@ XIcons 是一个强大的 Java 图标库集合，提供了多个流行的图标�
 <dependency>
     <groupId>cn.enaium.xicons</groupId>
     <artifactId>xicons-jfx</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.3</version>
     <classifier>fluent</classifier>
 </dependency>
 ```
@@ -95,24 +100,24 @@ XIcons 是一个强大的 Java 图标库集合，提供了多个流行的图标�
 
 #### Swing 版本
 ```gradle
-implementation 'cn.enaium.xicons:xicons-swing:1.0.1:fluent'
+implementation 'cn.enaium.xicons:xicons-swing:1.0.3:fluent'
 ```
 
 #### JavaFX 版本
 ```gradle
-implementation 'cn.enaium.xicons:xicons-jfx:1.0.1:fluent'
+implementation 'cn.enaium.xicons:xicons-jfx:1.0.3:fluent'
 ```
 
 或者在 Kotlin DSL (`build.gradle.kts`) 中：
 
 #### Swing 版本
 ```kotlin
-implementation("cn.enaium.xicons:xicons-swing:1.0.1:fluent")
+implementation("cn.enaium.xicons:xicons-swing:1.0.3:fluent")
 ```
 
 #### JavaFX 版本
 ```kotlin
-implementation("cn.enaium.xicons:xicons-jfx:1.0.1:fluent")
+implementation("cn.enaium.xicons:xicons-jfx:1.0.3:fluent")
 ```
 
 ## 🧩 Kotlin Multiplatform 支持
@@ -124,7 +129,7 @@ kotlin {
     sourceSets {
         val commonMain by getting {
             dependencies {
-                implementation("cn.enaium.xicons:xicons-compose-fluent:1.0.1")
+                implementation("cn.enaium.xicons:xicons-compose-fluent:1.0.3")
             }
         }
     }
@@ -133,35 +138,49 @@ kotlin {
 
 ### ImGui (imgui-kmp)
 
-XIcons 提供基于 [imgui-kmp](https://github.com/Enaium/imgui-kmp) 的 KMP 图标模块，按图标库拆分，每个模块包含 `xicons-imgui-core`（渲染核心）与对应图标数据：
+XIcons 提供基于 [imgui-kmp](https://github.com/Enaium/imgui-kmp) 的 KMP 图标模块，按图标库拆分，每个模块依赖 `xicons-imgui-core`(渲染核心)与对应图标数据：
 
 ```kotlin
 kotlin {
     sourceSets {
         val commonMain by getting {
             dependencies {
-                implementation("cn.enaium.xicons:xicons-imgui-material:1.0.1")
-                implementation("cn.enaium.xicons:xicons-imgui-tabler:1.0.1")
-                implementation("cn.enaium.imgui:imgui-kmp:1.0.13")
+                implementation("cn.enaium.xicons:xicons-imgui-material:1.0.3")
+                implementation("cn.enaium.xicons:xicons-imgui-tabler:1.0.3")
+                implementation("cn.enaium.imgui:imgui-kmp:1.0.16")
             }
         }
     }
 }
 ```
 
-可用模块：`xicons-imgui-antd`、`xicons-imgui-carbon`、`xicons-imgui-fa`、`xicons-imgui-fluent`、`xicons-imgui-ionicons4`、`xicons-imgui-ionicons5`、`xicons-imgui-material`、`xicons-imgui-tabler`。
+可用模块：`xicons-imgui-antd`、`xicons-imgui-carbon`、`xicons-imgui-fa`、`xicons-imgui-fluent`、`xicons-imgui-ionicons4`、`xicons-imgui-ionicons5`、`xicons-imgui-material`、`xicons-imgui-tabler`、`xicons-imgui-intellij`。
 
 ```kotlin
-import cn.enaium.xicons.imgui.MaterialIcons
-import cn.enaium.xicons.imgui.drawCentered
+import cn.enaium.xicons.imgui.icons.fluent.AnimalDogFilled
+import cn.enaium.xicons.imgui.icons.fluent.AnimalDog
 
-// 在 ImGui 窗口中绘制图标
-val dl = ImGui.getWindowDrawList()
-MaterialIcons.Filled.AnimalDog.drawCentered(dl, ImVec2(x, y), 32f, 0xFFCCCCCC.toInt())
+// 在 ImGui 光标处绘制(与 ImGui.text 一致),无需位置与尺寸
+AnimalDogFilled.draw()
 
-// 遍历某个风格的图标集合
-MaterialIcons.Filled.all.forEach { (name, icon) -> /* ... */ }
+// 在指定位置绘制
+AnimalDog.draw(ImVec2(x, y), 32f)
+
+// 居中绘制
+AnimalDog.drawCentered(ImVec2(cx, cy), 32f)
+
+// 每个图标都是顶层 val —— 未使用的图标会被裁剪掉
 ```
+
+### IntelliJ 图标
+
+`xicons-imgui-intellij`、`xicons-compose-intellij` 以及 Swing/JavaFX 的 `:intellij` 产物包含
+[JetBrains IntelliJ 图标集](https://intellij-icons.jetbrains.design)(Apache 2.0),约 21,600 个图标。
+与其它库不同,这些图标保留源 SVG 的颜色(明暗为两个独立图标,暗色以 `Dark` 结尾)。图标来自官方图库:
+`syncIntellijIcons` 任务会在生成前把它们下载到构建目录,因此首次构建需要网络。
+
+图库按**图标集名称首字母**分组生成(避免单个 Kotlin 模块编译两万多个文件),上面的模块会把所有分组
+重导出,因此只需一个依赖,所有图标共用 `cn.enaium.xicons.<框架>.icons.intellij` 包。
 
 ## 💻 使用方法
 

@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +67,9 @@ public fun App(iconSets: List<IconSet>) {
                         modifier = Modifier.padding(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(icon, contentDescription = name)
+                        // Color.Unspecified keeps the vector's own colors;
+                        // the default tint would override them (all black).
+                        Icon(icon, contentDescription = name, tint = Color.Unspecified)
                         Text(
                             name,
                             style = MaterialTheme.typography.labelSmall,

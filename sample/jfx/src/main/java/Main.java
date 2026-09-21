@@ -19,7 +19,7 @@ import java.util.jar.JarFile;
  * @author Enaium
  */
 public class Main extends Application {
-    private static final String[] LIBS = {"antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler"};
+    private static final String[] LIBS = {"antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler", "intellij"};
     private static final String[] STYLES = {"Filled", "Outlined", "Twotone", "Default", "Regular", "Sharp", "Round"};
 
     @Override
@@ -32,7 +32,10 @@ public class Main extends Application {
         for (String lib : LIBS) {
             Map<String, List<Class<?>>> byStyle = scanLib(lib);
             byStyle.forEach((style, classes) ->
-                    tabPane.getTabs().add(createIconTab(cap(lib) + " " + style, classes, cap(lib) + " " + style + " Icons")));
+                    tabPane.getTabs().add(createIconTab(
+                            style.isEmpty() ? cap(lib) : cap(lib) + " " + style,
+                            classes,
+                            style.isEmpty() ? cap(lib) + " Icons" : cap(lib) + " " + style + " Icons")));
         }
 
         Scene scene = new Scene(tabPane);
@@ -71,11 +74,16 @@ public class Main extends Application {
     }
 
     private static void addIconClass(String simple, String lib, Map<String, List<Class<?>>> byStyle) {
-        String style = "Default";
-        for (String s : STYLES) {
-            if (simple.endsWith(s)) {
-                style = s;
-                break;
+        // Style suffixes only exist in libraries that ship them (antd, fluent,
+        // material, ...). The IntelliJ gallery has no such variants, so it stays a
+        // single tab with its own icon names.
+        String style = "intellij".equals(lib) ? "" : "Default";
+        if (!style.isEmpty()) {
+            for (String s : STYLES) {
+                if (simple.endsWith(s)) {
+                    style = s;
+                    break;
+                }
             }
         }
         try {

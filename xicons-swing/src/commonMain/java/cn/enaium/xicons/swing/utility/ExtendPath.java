@@ -23,6 +23,7 @@
 package cn.enaium.xicons.swing.utility;
 
 import java.awt.BasicStroke;
+import java.awt.Color;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
@@ -33,6 +34,8 @@ import java.awt.geom.Point2D;
 public class ExtendPath extends Path2D.Double {
     private boolean fillEnabled = true;
     private double fillOpacity = 1.0;
+    private Color fillColor;
+    private Color strokeColor;
     private double strokeWidth = 0;
     private int strokeCap = BasicStroke.CAP_BUTT;
     private int strokeJoin = BasicStroke.JOIN_MITER;
@@ -51,6 +54,24 @@ public class ExtendPath extends Path2D.Double {
 
     public double getFillOpacity() {
         return fillOpacity;
+    }
+
+    /** Explicit fill color from the SVG; null inherits the icon color. */
+    public void setFillColor(Color fillColor) {
+        this.fillColor = fillColor;
+    }
+
+    public Color getFillColor() {
+        return fillColor;
+    }
+
+    /** Explicit stroke color from the SVG; null inherits the icon color. */
+    public void setStrokeColor(Color strokeColor) {
+        this.strokeColor = strokeColor;
+    }
+
+    public Color getStrokeColor() {
+        return strokeColor;
     }
 
     public void setStrokeWidth(double strokeWidth) {

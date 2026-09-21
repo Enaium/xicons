@@ -24,13 +24,28 @@ package task
 
 import com.palantir.javapoet.ClassName
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import utility.generateJava
 
 /**
  * @author Enaium
  */
-open class GenerateSwingTask : DefaultTask() {
+abstract class GenerateSwingTask : DefaultTask() {
+
+    /** Icon sources (SVG files), populated by `syncXIcons`. */
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconsDir: DirectoryProperty
+
+    /** Generated sources root for this project. */
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
 
     companion object {
         val EXTEND_PATH_CLASSNAME: ClassName = ClassName.get("cn.enaium.xicons.swing.utility", "ExtendPath")
@@ -39,6 +54,6 @@ open class GenerateSwingTask : DefaultTask() {
 
     @TaskAction
     fun execute() {
-        project.generateJava(EXTEND_PATH_CLASSNAME, PATH_ICON_CLASSNAME, "cn.enaium.xicons.swing.icons", true)
+        project.generateJava(EXTEND_PATH_CLASSNAME, PATH_ICON_CLASSNAME, "cn.enaium.xicons.swing.icons", true, false)
     }
 }
