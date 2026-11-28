@@ -48,14 +48,17 @@ public abstract class PathIcon extends Group {
 
     public void setWidth(int width) {
         this.width = width;
+        build();
     }
 
     public void setHeight(int height) {
         this.height = height;
+        build();
     }
 
     public void setColor(Color color) {
         this.color = color;
+        build();
     }
 
     private void build() {

@@ -1,58 +1,101 @@
 # XIcons
 
-[English](README.md) | [中文](README_zh.md)
+Icon library collection for JVM desktop and Kotlin Multiplatform UIs. The same icon sets are generated
+as ready-to-use components for **Swing**, **JavaFX**, **Compose Multiplatform** and **ImGui**
+(imgui-kmp), with no SVG parsing or tessellation at runtime: filled shapes are pre-triangulated (holes,
+concave outlines and nested contours included), stroke widths scale with the icon size, and unused icons
+are removed by the shrinker.
 
-XIcons is a powerful Java icon library collection that provides Java implementations of multiple popular icon libraries, supporting both Swing and JavaFX UI frameworks.
+## 🎨 Included Icons
 
-## ✨ Features
+More than **46,400 icons** from ten open-source icon sets:
 
-- 🎨 **Multiple Icon Library Support**: Includes popular icon libraries such as Fluent, Antd, Carbon, Font Awesome, Ionicons, Material Design, Tabler, Remix Icon, IntelliJ, and more
-- 🖥️ **Dual Framework Support**: Supports both Swing and JavaFX applications
+| Icon set | Styles | Icons | Upstream |
+| --- | --- | ---: | --- |
+| Ant Design Icons | Filled, Outlined, Twotone | 789 | [ant-design/ant-design-icons](https://github.com/ant-design/ant-design-icons) |
+| Carbon Icons | Default, Filled | 1,897 | [carbon-design-system/carbon-icons](https://github.com/carbon-design-system/carbon-icons) |
+| Font Awesome | Solid, Regular, Brands | 1,607 | [fontawesome.com](https://fontawesome.com/) |
+| Fluent Icons | Filled, Regular (24 px) | 3,207 | [microsoft/fluentui-system-icons](https://github.com/microsoft/fluentui-system-icons) |
+| Ionicons 4 | Default | 696 | [ionic-team/ionicons](https://github.com/ionic-team/ionicons) |
+| Ionicons 5 | Default, Sharp | 1,332 | [ionic-team/ionicons](https://github.com/ionic-team/ionicons) |
+| Material Symbols | Filled, Outlined, Round, Sharp, Twotone | 10,515 | [Google Material Symbols](https://fonts.google.com/icons) |
+| Tabler Icons | Outline | 1,518 | [tabler/tabler-icons](https://github.com/tabler/tabler-icons) |
+| Remix Icon | Line, Fill, logos | 3,229 | [Remix-Design/RemixIcon](https://github.com/Remix-Design/RemixIcon) |
+| IntelliJ Icons | Light and dark, source colors | 21,636 | [intellij-icons.jetbrains.design](https://intellij-icons.jetbrains.design) |
 
-## 📚 Supported Icon Libraries
-
-### Fluent Icons
-- Regular Icons
-- Filled Icons
-
-### Ant Design Icons
-- Filled Icons
-- Outlined Icons
-- Twotone Icons
-
-### Carbon Icons
-- Default Icons
-- Filled Icons
-- Round Icons
-
-### Font Awesome Icons
-- Default Icons
-- Regular Icons
-
-### Ionicons
-- Ionicons 4 Default Icons
-- Ionicons 5 Default Icons
-- Ionicons 5 Sharp Icons
-
-### Material Design Icons
-- Filled Icons
-- Outlined Icons
-- Round Icons
-- Sharp Icons
-- Twotone Icons
-
-### Tabler Icons
-- Default Icons
-- Filled Icons
-- Sharp Icons
-
-### Remix Icons
-- [Remix Icon](https://www.npmjs.com/package/remixicon) (~1,600 base icons, Apache 2.0)
-- Line and Fill variants
+Every icon set keeps its upstream license.
 
 ### IntelliJ Icons
-- The [JetBrains IntelliJ icon gallery](https://intellij-icons.jetbrains.design) (~21,600 icons)
-- Light and dark variants, colors kept from the source SVGs
+
+The IntelliJ gallery keeps its SVG colors, and light and dark variants are separate icons (dark ones
+suffixed with `Dark`). The `syncIntellijIcons` task downloads the gallery into the build directory, so
+the first build needs network access. Its icons are generated in letter groups — one Kotlin module per
+letter — so that no single module has to compile 20k+ files; the published modules re-export every
+group, so a single dependency is enough.
+
+## 🖥️ Supported UI Frameworks
+
+### Swing — `xicons-swing`
+
+Every icon is a `javax.swing.Icon` in `cn.enaium.xicons.swing.icons.<library>`.
+
+```java
+import cn.enaium.xicons.swing.icons.material.SearchOutlined;
+import javax.swing.JLabel;
+import javax.swing.SwingConstants;
+
+SearchOutlined icon = new SearchOutlined();
+icon.setWidth(32);
+icon.setHeight(32);
+icon.setColor(java.awt.Color.GRAY);
+
+JLabel label = new JLabel("Search", icon, SwingConstants.CENTER);
+```
+
+### JavaFX — `xicons-jfx`
+
+Every icon is a `javafx.scene.Group` in `cn.enaium.xicons.jfx.icons.<library>`.
+
+```java
+import cn.enaium.xicons.jfx.icons.material.SearchOutlined;
+import javafx.scene.control.Label;
+import javafx.scene.paint.Color;
+
+SearchOutlined icon = new SearchOutlined();
+icon.setWidth(32);
+icon.setHeight(32);
+icon.setColor(Color.web("#1677ff"));
+
+Label label = new Label("Search", icon);
+```
+
+### Compose Multiplatform — `xicons-compose-<library>`
+
+Every icon is an `ImageVector`. The style moves from the icon name into the collection object, so
+`SearchOutlined` becomes `MaterialIcons.Outlined.Search`:
+
+```kotlin
+import androidx.compose.material3.Icon
+import cn.enaium.xicons.compose.icons.MaterialIcons
+import cn.enaium.xicons.compose.icons.material.Search
+
+Icon(MaterialIcons.Outlined.Search, contentDescription = null)
+```
+
+### ImGui (imgui-kmp) — `xicons-imgui-<library>`
+
+Every icon is a top-level `val` of type `cn.enaium.xicons.imgui.Icon`. Geometry is triangulated once on
+the first draw and cached, so later frames only emit triangles.
+
+```kotlin
+import cn.enaium.xicons.imgui.icons.material.SearchOutlined
+import cn.enaium.xicons.imgui.drawCentered
+import cn.enaium.imgui.ImVec2
+
+SearchOutlined.draw()                        // current cursor, 24 px
+SearchOutlined.draw(ImVec2(x, y), 32f)       // top-left corner
+SearchOutlined.drawCentered(ImVec2(cx, cy))  // centered on a point
+```
 
 ## 🖼️ Preview
 
@@ -61,188 +104,48 @@ XIcons is a powerful Java icon library collection that provides Java implementat
 
 ## 📦 Installation
 
-You need to use the corresponding icon classifier:
+Artifacts are published to Maven Central under `cn.enaium.xicons`, version `1.0.3`.
 
-- `all` - All Icons
-- `antd` - Ant Design Icons
-- `carbon` - Carbon Icons
-- `fa` - Font Awesome Icons
-- `fluent` - Fluent Icons
-- `ionicons4` - Ionicons 4
-- `ionicons5` - Ionicons 5
-- `material` - Material Design Icons
-- `tabler` - Tabler Icons
-- `remix` - Remix Icons
+### Swing and JavaFX
 
-### Maven
+`xicons-swing` and `xicons-jfx` ship one classifier per icon set — use the ones you need, or `all` for
+everything:
 
-Add the following dependencies to your `pom.xml` file:
+`all`, `antd`, `carbon`, `fa`, `fluent`, `ionicons4`, `ionicons5`, `material`, `tabler`, `remix`, `intellij`
 
-#### Swing Version
+```kotlin
+implementation("cn.enaium.xicons:xicons-swing:1.0.3:material")
+implementation("cn.enaium.xicons:xicons-jfx:1.0.3:material")
+```
+
 ```xml
 <dependency>
     <groupId>cn.enaium.xicons</groupId>
     <artifactId>xicons-swing</artifactId>
     <version>1.0.3</version>
-    <classifier>fluent</classifier>
+    <classifier>material</classifier>
 </dependency>
 ```
 
-#### JavaFX Version
-```xml
-<dependency>
-    <groupId>cn.enaium.xicons</groupId>
-    <artifactId>xicons-jfx</artifactId>
-    <version>1.0.3</version>
-    <classifier>fluent</classifier>
-</dependency>
-```
+### Compose Multiplatform and ImGui
 
-### Gradle
-
-Add the following dependencies to your `build.gradle` file:
-
-#### Swing Version
-```gradle
-implementation 'cn.enaium.xicons:xicons-swing:1.0.3:fluent'
-```
-
-#### JavaFX Version
-```gradle
-implementation 'cn.enaium.xicons:xicons-jfx:1.0.3:fluent'
-```
-
-Or in Kotlin DSL (`build.gradle.kts`):
-
-#### Swing Version
-```kotlin
-implementation("cn.enaium.xicons:xicons-swing:1.0.3:fluent")
-```
-
-#### JavaFX Version
-```kotlin
-implementation("cn.enaium.xicons:xicons-jfx:1.0.3:fluent")
-```
-
-## 🧩 Kotlin Multiplatform Support
-
-XIcons also supports Kotlin Multiplatform projects. You can add the following dependency in your `build.gradle.kts`:
+Each icon set is its own module. Compose modules only need the Compose runtime already in your project.
+ImGui modules need the rendering core and `imgui-kmp` on the compile classpath as well:
 
 ```kotlin
-kotlin {
-    sourceSets {
-        val commonMain by getting {
-            dependencies {
-                implementation("cn.enaium.xicons:xicons-compose-fluent:1.0.3")
-                implementation("cn.enaium.xicons:xicons-compose-intellij:1.0.3")
-            }
-        }
-    }
-}
+implementation("cn.enaium.xicons:xicons-compose-material:1.0.3")
+
+implementation("cn.enaium.xicons:xicons-imgui-core:1.0.3")
+implementation("cn.enaium.xicons:xicons-imgui-material:1.0.3")
+implementation("cn.enaium.imgui:imgui-kmp:1.0.16")
 ```
 
-### ImGui (imgui-kmp)
+`xicons-compose-<library>` and `xicons-imgui-<library>` exist for every icon set:
+`antd`, `carbon`, `fa`, `fluent`, `ionicons4`, `ionicons5`, `material`, `tabler`, `remix`, `intellij`.
 
-XIcons provides KMP icon modules built on [imgui-kmp](https://github.com/Enaium/imgui-kmp), split per icon library. Each library module depends on `xicons-imgui-core` (the rendering core):
+## 📄 License
 
-```kotlin
-kotlin {
-    sourceSets {
-        val commonMain by getting {
-            dependencies {
-                implementation("cn.enaium.xicons:xicons-imgui-material:1.0.3")
-                implementation("cn.enaium.xicons:xicons-imgui-tabler:1.0.3")
-                implementation("cn.enaium.imgui:imgui-kmp:1.0.16")
-            }
-        }
-    }
-}
-```
-
-Available modules: `xicons-imgui-antd`, `xicons-imgui-carbon`, `xicons-imgui-fa`, `xicons-imgui-fluent`, `xicons-imgui-ionicons4`, `xicons-imgui-ionicons5`, `xicons-imgui-material`, `xicons-imgui-tabler`, `xicons-imgui-remix`, `xicons-imgui-intellij`.
-
-```kotlin
-import cn.enaium.xicons.imgui.icons.fluent.AnimalDogFilled
-import cn.enaium.xicons.imgui.icons.fluent.AnimalDog
-
-// Draw at current ImGui cursor (like ImGui.text) — no position/size needed
-AnimalDogFilled.draw()
-
-// Draw at a specific position
-AnimalDog.draw(ImVec2(x, y), 32f)
-
-// Draw centered
-AnimalDog.drawCentered(ImVec2(cx, cy), 32f)
-
-// Each icon is a top-level val — only used icons survive shrinking
-```
-
-### IntelliJ Icons
-
-`xicons-imgui-intellij`, `xicons-compose-intellij` and the Swing/JavaFX `:intellij` artifacts carry the
-[JetBrains IntelliJ icon set](https://intellij-icons.jetbrains.design) (Apache 2.0), about 21,600 icons.
-Unlike the other libraries these icons keep their SVG colors (light and dark variants are separate
-icons, dark ones suffixed with `Dark`). Icons come from the icon gallery: the `syncIntellijIcons` task
-downloads them into the build directory before generation, so the first build needs network access.
-
-The gallery is generated in groups - one per first letter of the icon set name, so that no single
-Kotlin module has to compile 20k+ files - and the modules above re-export every group. A single
-dependency is therefore enough, and all icons share the
-`cn.enaium.xicons.<framework>.icons.intellij` package.
-
-## 💻 Usage
-
-### In Swing Applications
-
-```java
-import cn.enaium.xicons.swing.icons.FluentIcons;
-import javax.swing.*;
-
-// Using Regular icons
-JLabel label = new JLabel(FluentIcons.Regular.AnimalDog);
-
-// Using Filled icons
-JButton button = new JButton(FluentIcons.Filled.AnimalDog);
-```
-
-### In JavaFX Applications
-
-```java
-import cn.enaium.xicons.jfx.icons.FluentIcons;
-import javafx.scene.control.Label;
-
-// Using Regular icons
-Label label = new Label("Dog", FluentIcons.Regular.AnimalDog);
-
-// Using Filled icons
-Button button = new Button("Dog", FluentIcons.Filled.AnimalDog);
-```
-
-### In Kotlin Multiplatform Applications
-
-```kotlin
-import cn.enaium.xicons.compose.FluentIcons
-import cn.enaium.xicons.compose.fluent.AnimalDog
-
-// Using Regular icons
-Icon(FluentIcons.Regular.AnimalDog, contentDescription = null)
-
-// Using Filled icons
-Icon(FluentIcons.Filled.AnimalDog, contentDescription = null)
-```
-
-## 🙏 Acknowledgments
-
-Thanks to the following open-source projects for providing icon resources:
-
-- [Fluent Icons](https://github.com/microsoft/fluentui-system-icons)
-- [Ant Design Icons](https://github.com/ant-design/ant-design-icons)
-- [Carbon Icons](https://github.com/carbon-design-system/carbon-icons)
-- [Font Awesome](https://fontawesome.com/)
-- [Ionicons](https://ionic.io/ionicons)
-- [Material Design Icons](https://material.io/icons)
-- [Tabler Icons](https://tabler-icons.io/)
-
----
+The project itself is MIT licensed (see [LICENSE](LICENSE)); every bundled icon set keeps the license of
+its upstream project, linked in the table above.
 
 ⭐ If this project helps you, please give it a star!

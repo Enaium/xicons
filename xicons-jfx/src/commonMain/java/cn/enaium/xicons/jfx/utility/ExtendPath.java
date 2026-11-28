@@ -29,6 +29,13 @@ import javafx.scene.shape.*;
 public class ExtendPath extends Path {
     private boolean fillEnabled = true;
 
+    public ExtendPath() {
+        // JavaFX defaults Shape.strokeWidth to 1.0, which would outline every
+        // filled shape and render the icon bolder than its SVG. The generator
+        // only sets a width on shapes that are actually stroked.
+        setStrokeWidth(0);
+    }
+
     public void setFillEnabled(boolean fillEnabled) {
         this.fillEnabled = fillEnabled;
     }
