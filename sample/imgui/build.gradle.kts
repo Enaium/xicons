@@ -24,6 +24,7 @@ kotlin {
             implementation(project(":xicons-imgui:xicons-imgui-ionicons5"))
             implementation(project(":xicons-imgui:xicons-imgui-material"))
             implementation(project(":xicons-imgui:xicons-imgui-tabler"))
+            implementation(project(":xicons-imgui:xicons-imgui-remix"))
             implementation(project(":xicons-imgui:xicons-imgui-intellij"))
             implementation(libs.imgui.kmp)
         }

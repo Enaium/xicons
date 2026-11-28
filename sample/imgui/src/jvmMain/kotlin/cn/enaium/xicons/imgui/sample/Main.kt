@@ -12,8 +12,8 @@ import java.util.jar.JarFile
  * pruned by R8/ProGuard-style shrinking.
  */
 internal fun scanIconSets(): List<Pair<String, List<Pair<String, Icon>>>> {
-    val styleSuffixes = listOf("Filled", "Outlined", "Twotone", "Default", "Regular", "Sharp", "Round")
-    val libs = listOf("antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler", "intellij")
+    val styleSuffixes = listOf("Filled", "Outlined", "Twotone", "Default", "Regular", "Sharp", "Round", "Fill", "Line")
+    val libs = listOf("antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler", "remix", "intellij")
     val classNames = scanClassNames("cn/enaium/xicons/imgui/icons")
     val sets = mutableListOf<Pair<String, List<Pair<String, Icon>>>>()
 

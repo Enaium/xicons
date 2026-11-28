@@ -22,6 +22,7 @@ val ionicons5 = java.sourceSets.createGen("ionicons5")
 val material = java.sourceSets.createGen("material")
 val tabler = java.sourceSets.createGen("tabler")
 val intellij = java.sourceSets.createGen("intellij")
+val remix = java.sourceSets.createGen("remix")
 
 java.sourceSets.test {
     compileClasspath += commonMain.output
@@ -44,6 +45,8 @@ java.sourceSets.test {
     runtimeClasspath += tabler.output
     compileClasspath += intellij.output
     runtimeClasspath += intellij.output
+    compileClasspath += remix.output
+    runtimeClasspath += remix.output
 }
 
 val antdJar = tasks.register<Jar>("antdJar") {
@@ -100,6 +103,12 @@ val intellijJar = tasks.register<Jar>("intellijJar") {
     from(intellij.output)
 }
 
+val remixJar = tasks.register<Jar>("remixJar") {
+    archiveClassifier.set("remix")
+    from(commonMain.output)
+    from(remix.output)
+}
+
 
 tasks.jar {
     archiveClassifier.set("all")
@@ -113,7 +122,8 @@ tasks.jar {
     from(material.output)
     from(tabler.output)
     from(intellij.output)
-    dependsOn(antdJar, carbonJar, faJar, fluentJar, ionicons4Jar, ionicons5Jar, materialJar, tablerJar, intellijJar)
+    from(remix.output)
+    dependsOn(antdJar, carbonJar, faJar, fluentJar, ionicons4Jar, ionicons5Jar, materialJar, tablerJar, intellijJar, remixJar)
 }
 
 afterEvaluate {
@@ -129,6 +139,7 @@ afterEvaluate {
                 artifact(materialJar)
                 artifact(tablerJar)
                 artifact(intellijJar)
+                artifact(remixJar)
             }
         }
     }

@@ -17,8 +17,8 @@ import java.util.jar.JarFile;
  * @author Enaium
  */
 public class Main {
-    private static final String[] LIBS = {"antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler", "intellij"};
-    private static final String[] STYLES = {"Filled", "Outlined", "Twotone", "Default", "Regular", "Sharp", "Round"};
+    private static final String[] LIBS = {"antd", "carbon", "fa", "fluent", "ionicons4", "ionicons5", "material", "tabler", "remix", "intellij"};
+    private static final String[] STYLES = {"Filled", "Outlined", "Twotone", "Default", "Regular", "Sharp", "Round", "Fill", "Line"};
 
     public static void main(String[] args) {
         FlatLightLaf.setup();

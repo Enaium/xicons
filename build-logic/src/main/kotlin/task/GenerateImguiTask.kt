@@ -108,6 +108,12 @@ abstract class GenerateImguiTask : DefaultTask() {
         }
     }
 
+/** Values per generated helper method (JVM methods are capped at 64KB of bytecode). */
+private const val TRIS_PER_HELPER = 100
+
+/** Loop points per generated helper method. */
+private const val LOOP_POINTS_PER_HELPER = 250
+
 private val SIZE_VARIANTS = listOf("12", "16", "20", "28", "32", "48")
 
 /** Upper-case hex literal of a packed ARGB color, e.g. `FF6E6E6E`. */
@@ -126,6 +132,11 @@ private fun generateIconFile(libName: String, svgFile: File, generatedRoot: File
         // Each shape is emitted as its own private function so the bytecode
         // for a single <clinit> stays under the JVM 64KB method limit even
         // for icons with many filled contours.
+        // The JVM caps a method at 64KB of bytecode: dense icons have thousands of
+        // triangles or loop points, so those literals are split over helpers.
+        val pairsType = ClassName("kotlin.collections", "List")
+            .parameterizedBy(ClassName("kotlin", "Pair").parameterizedBy(ClassName("kotlin", "Float"), ClassName("kotlin", "Float")))
+
         val shapeFns = ArrayList<FunSpec>()
         shapes.forEachIndexed { si, shape ->
             val loops = flattenCommands(shape.commands, maxOf(vbW, vbH).toDouble())
@@ -147,13 +158,23 @@ private fun generateIconFile(libName: String, svgFile: File, generatedRoot: File
                     val minX = allPts.minOf { it[0] }; val maxX = allPts.maxOf { it[0] }
                     val minY = allPts.minOf { it[1] }; val maxY = allPts.maxOf { it[1] }
                     val tris = tessellateContours(loops, doubleArrayOf(minX, minY, maxX, maxY), 24, 24)
-                    body.add("triangles = floatArrayOf(\n")
-                    body.indent()
-                    tris.forEach { t ->
-                        body.add("%Lf, %Lf, %Lf, %Lf, %Lf, %Lf,\n", t[0], t[1], t[2], t[3], t[4], t[5])
+                    val chunks = tris.chunked(TRIS_PER_HELPER).mapIndexed { k, chunk ->
+                        val name = "shape_${si}Triangles$k"
+                        val helper = CodeBlock.builder().add("return floatArrayOf(\n").indent()
+                        chunk.forEach { t ->
+                            helper.add("%Lf, %Lf, %Lf, %Lf, %Lf, %Lf,\n", t[0], t[1], t[2], t[3], t[4], t[5])
+                        }
+                        helper.unindent().add(")\n")
+                        shapeFns.add(
+                            FunSpec.builder(name)
+                                .returns(FloatArray::class)
+                                .addModifiers(KModifier.PRIVATE)
+                                .addCode(helper.build())
+                                .build()
+                        )
+                        name
                     }
-                    body.unindent()
-                    body.add("),\n")
+                    body.add("triangles = floatArrayOf(%L),\n", chunks.joinToString(", ") { "*$it()" })
                 } else {
                     body.add("triangles = FloatArray(0),\n")
                 }
@@ -165,14 +186,22 @@ private fun generateIconFile(libName: String, svgFile: File, generatedRoot: File
             if (needsLoops) {
                 body.add("loops = listOf(\n")
                 body.indent()
-                loops.forEach { loop ->
-                    body.add("listOf(\n")
-                    body.indent()
-                    loop.forEach { p ->
-                        body.add("%Lf to %Lf,\n", p[0].toFloat(), p[1].toFloat())
+                loops.forEachIndexed { li, loop ->
+                    val parts = loop.chunked(LOOP_POINTS_PER_HELPER).mapIndexed { k, points ->
+                        val name = "shape_${si}Loop${li}Points$k"
+                        val helper = CodeBlock.builder().add("return listOf(\n").indent()
+                        points.forEach { p -> helper.add("%Lf to %Lf,\n", p[0].toFloat(), p[1].toFloat()) }
+                        helper.unindent().add(")\n")
+                        shapeFns.add(
+                            FunSpec.builder(name)
+                                .returns(pairsType)
+                                .addModifiers(KModifier.PRIVATE)
+                                .addCode(helper.build())
+                                .build()
+                        )
+                        name
                     }
-                    body.unindent()
-                    body.add("),\n")
+                    body.add("%L,\n", parts.joinToString(" + ") { "$it()" })
                 }
                 body.unindent()
                 body.add("),\n")

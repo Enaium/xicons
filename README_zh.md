@@ -47,6 +47,10 @@ XIcons 是一个强大的 Java 图标库集合，提供了多个流行的图标�
 - Filled Icons
 - Sharp Icons
 
+### Remix Icons
+- [Remix Icon](https://www.npmjs.com/package/remixicon)(约 1,600 个基础图标,Apache 2.0)
+- Line 与 Fill 两种变体
+
 ### IntelliJ Icons
 - [JetBrains IntelliJ 图标库](https://intellij-icons.jetbrains.design)(约 21,600 个图标)
 - 明暗两套变体,保留源 SVG 的颜色
@@ -69,6 +73,7 @@ XIcons 是一个强大的 Java 图标库集合，提供了多个流行的图标�
 - `ionicons5` - Ionicons 5
 - `material` - Material Design Icons
 - `tabler` - Tabler Icons
+- `remix` - Remix Icon
 
 ### Maven
 
@@ -154,7 +159,7 @@ kotlin {
 }
 ```
 
-可用模块：`xicons-imgui-antd`、`xicons-imgui-carbon`、`xicons-imgui-fa`、`xicons-imgui-fluent`、`xicons-imgui-ionicons4`、`xicons-imgui-ionicons5`、`xicons-imgui-material`、`xicons-imgui-tabler`、`xicons-imgui-intellij`。
+可用模块：`xicons-imgui-antd`、`xicons-imgui-carbon`、`xicons-imgui-fa`、`xicons-imgui-fluent`、`xicons-imgui-ionicons4`、`xicons-imgui-ionicons5`、`xicons-imgui-material`、`xicons-imgui-tabler`、`xicons-imgui-remix`、`xicons-imgui-intellij`。
 
 ```kotlin
 import cn.enaium.xicons.imgui.icons.fluent.AnimalDogFilled

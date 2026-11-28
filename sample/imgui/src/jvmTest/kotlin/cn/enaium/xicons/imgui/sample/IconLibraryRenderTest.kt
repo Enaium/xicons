@@ -32,6 +32,7 @@ import cn.enaium.xicons.imgui.icons.fluent.AccessTime24Filled
 import cn.enaium.xicons.imgui.icons.intellij.ActionsAddFile
 import cn.enaium.xicons.imgui.icons.ionicons4.IosAdd
 import cn.enaium.xicons.imgui.icons.material.AbcFilled
+import cn.enaium.xicons.imgui.icons.remix.AccountBox2Line
 import cn.enaium.xicons.imgui.icons.tabler.AlertCircle
 import cn.enaium.xicons.imgui.icons.ionicons5.Accessibility as AccessibilityOutline
 import kotlin.test.Test
@@ -58,6 +59,7 @@ class IconLibraryRenderTest {
             "ionicons5" to AccessibilityOutline,
             "material" to AbcFilled,
             "tabler" to AlertCircle,
+            "remix" to AccountBox2Line,
             "intellij" to ActionsAddFile,
         )
 
